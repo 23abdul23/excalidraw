@@ -21,10 +21,15 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 ARG NODE_ENV=production
 
-RUN npm_config_target_arch=${TARGETARCH} pnpm build:app:docker
+# the commit being built, shown in /version.json (.git isn't in the build
+# context, so it can't be read from there)
+ARG VITE_APP_GIT_SHA
+
+RUN npm_config_target_arch=${TARGETARCH} pnpm build:app:docker && pnpm build:version
 
 FROM nginx:stable-alpine-slim@sha256:2c605dbeab79a6b2a63340474fe58119d0ef95bdc4b1f41df0aa689659b3d13b
 
+COPY deploy/nginx-cache.conf /etc/nginx/conf.d/cache.conf
 COPY --from=build /opt/node_app/excalidraw-app/build /usr/share/nginx/html
 
 HEALTHCHECK CMD wget -q -O /dev/null http://localhost || exit 1

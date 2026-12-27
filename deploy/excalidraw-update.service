@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Excalidraw to the latest published image
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/excalidraw/update.sh

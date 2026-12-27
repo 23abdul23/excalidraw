@@ -1,0 +1,16 @@
+# Runs the published image on the production server; see README.md.
+# `excalidraw:live` is a local tag that update.sh moves to the image to run.
+name: excalidraw-live
+
+services:
+  excalidraw:
+    image: excalidraw:live
+    pull_policy: never
+    ports:
+      - "${EXCALIDRAW_PORT:-3003}:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 6

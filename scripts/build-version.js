@@ -8,6 +8,10 @@ const indexFile = path.join("build", "index.html");
 const versionDate = (date) => date.toISOString().replace(".000", "");
 
 const commitHash = () => {
+  // builds without a git checkout (Docker) are given the commit
+  if (process.env.VITE_APP_GIT_SHA) {
+    return process.env.VITE_APP_GIT_SHA;
+  }
   try {
     return require("child_process")
       .execSync("git rev-parse --short HEAD")
