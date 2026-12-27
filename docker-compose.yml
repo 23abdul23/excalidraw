@@ -1,8 +1,0 @@
-services:
-  excalidraw:
-    build:
-      context: .
-    container_name: excalidraw
-    ports:
-      - "${EXCALIDRAW_PORT:-3003}:80"
-    restart: on-failure
