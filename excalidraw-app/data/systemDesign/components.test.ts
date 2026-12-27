@@ -1,22 +1,38 @@
 import {
   getCommonBounds,
+  getHoveredElementForBinding,
   isBindableElement,
+  isImageElement,
   isLineElement,
   isTextElement,
 } from "@excalidraw/element";
+import { arrayToMap } from "@excalidraw/common";
 import { restoreElements } from "@excalidraw/excalidraw";
+import { pointFrom } from "@excalidraw/math";
+
+import type { GlobalPoint } from "@excalidraw/math";
+import type {
+  NonDeletedSceneElementsMap,
+  Ordered,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
 
 import en from "../../../packages/excalidraw/locales/en.json";
 
 import {
   SYSTEM_DESIGN_COMPONENTS,
   createComponentElements,
+  getComponentFiles,
 } from "./components";
 
 const IDS = SYSTEM_DESIGN_COMPONENTS.map(({ id }) => id);
 
 const bindable = (elements: ReturnType<typeof createComponentElements>) =>
-  elements.filter((element) => isBindableElement(element));
+  elements.filter(
+    (element) => isBindableElement(element) && !isImageElement(element),
+  );
+
+const LOGO_IDS = ["mysql", "redis"] as const;
 
 describe("system design components", () => {
   it("lists the agreed components once each", () => {
@@ -32,12 +48,10 @@ describe("system design components", () => {
       "worker",
       "database",
       "mysql",
-      "mongodb",
       "redis",
       "cache",
       "object-storage",
       "message-queue",
-      "boundary",
     ]);
   });
 
@@ -50,7 +64,7 @@ describe("system design components", () => {
   });
 
   describe.each(IDS)("%s", (id) => {
-    it("is one tagged body with a bound label, and lines only", () => {
+    it("is one tagged body with a bound label, lines and maybe a logo", () => {
       const elements = createComponentElements(id, "Label");
       const [body, ...others] = bindable(elements);
 
@@ -69,18 +83,18 @@ describe("system design components", () => {
 
       for (const element of elements) {
         if (element !== body && element !== labels[0]) {
-          expect(isLineElement(element)).toBe(true);
+          expect(isLineElement(element) || isImageElement(element)).toBe(true);
           expect(element.customData).toBeUndefined();
         }
       }
     });
 
-    it("is one group, unless it is a single shape", () => {
+    it("is one group", () => {
       const elements = createComponentElements(id, "Label");
       const groups = new Set(elements.map(({ groupIds }) => groupIds.join()));
 
       expect(groups.size).toBe(1);
-      expect(elements[0].groupIds).toHaveLength(elements.length > 2 ? 1 : 0);
+      expect(elements[0].groupIds).toHaveLength(1);
     });
 
     it("gets fresh ids on every call", () => {
@@ -90,7 +104,7 @@ describe("system design components", () => {
       ];
       expect(new Set(all.map((element) => element.id)).size).toBe(all.length);
       const groupIds = new Set(all.flatMap((element) => element.groupIds));
-      expect(groupIds.size).toBe(all.length > 4 ? 2 : 0);
+      expect(groupIds.size).toBe(2);
     });
 
     it("has the advertised size", () => {
@@ -128,6 +142,65 @@ describe("system design components", () => {
         });
         expect(element.customData).toEqual(customData);
       });
+    });
+  });
+
+  it("only has files for the components with a logo", () => {
+    for (const id of IDS) {
+      const images = createComponentElements(id, "Label").filter((element) =>
+        isImageElement(element),
+      );
+      const files = getComponentFiles(id);
+      expect(images.map(({ fileId }) => fileId)).toEqual(
+        Object.keys(files ?? {}),
+      );
+      expect(getComponentFiles(id)).toBe(files);
+      expect(!!files).toBe((LOGO_IDS as readonly string[]).includes(id));
+    }
+  });
+
+  describe.each(LOGO_IDS)("logo of %s", (id) => {
+    it("is a PNG, which the dark theme doesn't invert", () => {
+      const [file] = Object.values(getComponentFiles(id)!);
+      expect(file.mimeType).toBe("image/png");
+      expect(file.dataURL).toMatch(/^data:image\/png;base64,/);
+    });
+
+    it("isn't distorted", () => {
+      const [file] = Object.values(getComponentFiles(id)!);
+      const png = Buffer.from(file.dataURL.split(",")[1], "base64");
+      for (const label of ["Label", "a\n".repeat(12)]) {
+        const image = createComponentElements(id, label).find((element) =>
+          isImageElement(element),
+        )!;
+        expect(image.width / image.height).toBeCloseTo(
+          png.readUInt32BE(16) / png.readUInt32BE(20),
+        );
+      }
+    });
+
+    it("never takes an arrow from the body", () => {
+      const elements = createComponentElements(
+        id,
+        "Label",
+      ) as readonly Ordered<NonDeletedExcalidrawElement>[];
+      const [body] = bindable(elements);
+      let bound = 0;
+      for (let x = -20; x <= body.width + 20; x += 2) {
+        for (let y = -20; y <= body.height + 20; y += 2) {
+          const hit = getHoveredElementForBinding(
+            pointFrom<GlobalPoint>(x, y),
+            elements,
+            arrayToMap(elements) as NonDeletedSceneElementsMap,
+            { value: 1 as any },
+          );
+          if (hit) {
+            bound++;
+            expect(hit.id).toBe(body.id);
+          }
+        }
+      }
+      expect(bound).toBeGreaterThan(1000);
     });
   });
 

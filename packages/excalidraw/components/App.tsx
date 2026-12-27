@@ -355,6 +355,7 @@ import { AppCursor } from "./App.cursor";
 import { AppEllipseArc } from "./App.ellipseArc";
 import { AppDrawShape } from "./App.drawshape";
 import { AppContextMenu } from "./App.contextMenu";
+import { AppDoubleArrow } from "./App.doubleArrow";
 import { AppDuplicate } from "./App.duplicate";
 import { AppFlowchart } from "./App.flowchart";
 import { AppFonts } from "./App.fonts";
@@ -589,6 +590,7 @@ class App extends React.Component<AppProps, AppState> {
   public cursor: AppCursor = new AppCursor(this);
   public ellipseArc: AppEllipseArc = new AppEllipseArc(this);
   public arrowText: AppArrowText = new AppArrowText(this);
+  public doubleArrow: AppDoubleArrow = new AppDoubleArrow(this);
   public palmRejection: AppPalmRejection = new AppPalmRejection(this, {
     releaseTouches: () => {
       const touches = Array.from(gesture.pointers)
@@ -996,9 +998,19 @@ class App extends React.Component<AppProps, AppState> {
    * tool doesn't revert to the selection tool after use, and elements drawn
    * with it aren't selected. Forcing deliberately does not mutate
    * `activeTool.locked`, which is the user's persisted padlock preference.
+   * The same goes for the arrow tool that `props.diagramTools` keeps active.
    */
   public isToolLocked(): boolean {
-    return this.state.activeTool.locked || this.props.activeTool != null;
+    return (
+      this.state.activeTool.locked ||
+      this.props.activeTool != null ||
+      this.isArrowToolKept()
+    );
+  }
+
+  /** Whether the arrow tool is active, and stays so between arrows. */
+  public isArrowToolKept(): boolean {
+    return !!this.props.diagramTools && this.state.activeTool.type === "arrow";
   }
 
   /**
@@ -2285,6 +2297,9 @@ class App extends React.Component<AppProps, AppState> {
           onPointerDown={(event) => this.handleCanvasPointerDown(event)}
           onContextMenu={this.contextMenu.handleCanvasContextMenu}
           onDoubleClick={() => {
+            if (this.palmRejection.wasLastPressNavigation()) {
+              return;
+            }
             this.setState({
               editingFrame: f.id,
             });
@@ -4359,6 +4374,9 @@ class App extends React.Component<AppProps, AppState> {
 
     this.handleInteractionStateChange(prevProps, prevState);
     this.handleForcedToolChange(prevProps, prevState);
+    if (prevProps.diagramTools && !this.props.diagramTools) {
+      this.doubleArrow.setArrowheads(null);
+    }
     this.host.sync(prevProps);
 
     // applied before the state change listeners below are notified, for
@@ -4593,7 +4611,10 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     // a palm next to the pen is neither a tap nor a second finger
-    if (this.palmRejection.hasIgnoredTouches()) {
+    if (
+      this.palmRejection.hasIgnoredTouches() ||
+      this.palmRejection.isPenOnly()
+    ) {
       return;
     }
 
@@ -4661,6 +4682,9 @@ class App extends React.Component<AppProps, AppState> {
       return;
     }
     if (event.touches.length > 0) {
+      if (this.palmRejection.isPenOnly()) {
+        return;
+      }
       this.setState({
         previousSelectedElementIds: {},
         selectedElementIds: makeNextSelectedElementIds(
@@ -4789,6 +4813,12 @@ class App extends React.Component<AppProps, AppState> {
 
     const wasMultiTouchGesture = gesture.pointers.size >= 2;
     gesture.pointers.delete(event.pointerId);
+
+    if (this.palmRejection.isNavigationTouch(event.pointerId)) {
+      this.palmRejection.handlePointerEnd(event.pointerId);
+      // the two touches left go on from where they are
+      this.startMultiTouchGesture();
+    }
 
     // the multi-touch viewport gesture just disengaged: release the
     // rubberband that was withheld while it was active
@@ -5458,7 +5488,11 @@ class App extends React.Component<AppProps, AppState> {
               })`,
             );
           }
-          if (shape === "arrow" && this.state.activeTool.type === "arrow") {
+          if (
+            shape === "arrow" &&
+            this.state.activeTool.type === "arrow" &&
+            !this.doubleArrow.isActive()
+          ) {
             const nextArrowType =
               this.state.currentItemArrowType === ARROW_TYPE.sharp
                 ? ARROW_TYPE.round
@@ -5909,6 +5943,10 @@ class App extends React.Component<AppProps, AppState> {
       this.actionManager.executeAction(actionFinalize);
     }
 
+    if (tool.type === "arrow") {
+      this.doubleArrow.setArrowheads(null);
+    }
+
     const isToggleTool = TOGGLE_TOOLS.includes(tool.type);
     const toggle = opts.toggle === true && isToggleTool;
 
@@ -6026,7 +6064,10 @@ class App extends React.Component<AppProps, AppState> {
 
     // we only want to deselect on touch screens because user may have selected
     // elements by mistake while zooming
-    if (this.isTouchScreenMultiTouchGesture()) {
+    if (
+      this.isTouchScreenMultiTouchGesture() &&
+      !this.palmRejection.isPenOnly()
+    ) {
       this.setState({
         selectedElementIds: makeNextSelectedElementIds({}, this.state),
         activeEmbeddable: null,
@@ -6083,7 +6124,10 @@ class App extends React.Component<AppProps, AppState> {
     }
     event.preventDefault();
     // reselect elements only on touch screens (see onGestureStart)
-    if (this.isTouchScreenMultiTouchGesture()) {
+    if (
+      this.isTouchScreenMultiTouchGesture() &&
+      !this.palmRejection.isPenOnly()
+    ) {
       this.setState({
         previousSelectedElementIds: {},
         selectedElementIds: makeNextSelectedElementIds(
@@ -6361,6 +6405,7 @@ class App extends React.Component<AppProps, AppState> {
     if (
       !this.isInteractionEnabled() ||
       this.state.editingTextElement ||
+      this.palmRejection.wasLastPressNavigation() ||
       !this.shouldHandleBrowserCanvasDoubleClick(event.type)
     ) {
       return;
@@ -6591,7 +6636,10 @@ class App extends React.Component<AppProps, AppState> {
   };
 
   private handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!this.isInteractionEnabled()) {
+    if (
+      !this.isInteractionEnabled() ||
+      this.palmRejection.wasLastPressNavigation()
+    ) {
       return;
     }
     if (event.button !== POINTER_BUTTON.MAIN) {
@@ -7010,6 +7058,10 @@ class App extends React.Component<AppProps, AppState> {
       ) {
         this.handleInteractiveContentPointerMove(event);
       }
+      return;
+    }
+    if (this.palmRejection.isNavigationTouch(event.pointerId)) {
+      this.updateMultiTouchGesture(event);
       return;
     }
     this.savePointer(event.clientX, event.clientY, this.state.cursorButton);
@@ -7790,6 +7842,11 @@ class App extends React.Component<AppProps, AppState> {
 
     this.updateGestureOnPointerDown(event);
 
+    // only pans & zooms, together with another touch
+    if (this.palmRejection.isNavigationTouch(event.pointerId)) {
+      return;
+    }
+
     // if dragging element is freedraw and another pointerdown event occurs
     // a second finger is on the screen
     // discard the freedraw element if it is very short because it is likely
@@ -8145,6 +8202,10 @@ class App extends React.Component<AppProps, AppState> {
       }
       return;
     }
+    if (this.palmRejection.isNavigationTouch(event.pointerId)) {
+      this.removePointer(event);
+      return;
+    }
     if (getFeatureFlag("COMPLEX_BINDINGS")) {
       this.resetDelayedBindMode();
     }
@@ -8207,7 +8268,11 @@ class App extends React.Component<AppProps, AppState> {
       y: event.clientY,
       pointerType: event.pointerType,
     });
+    this.startMultiTouchGesture();
+  }
 
+  /** starts the two-finger pinch zoom/pan if exactly two pointers are down */
+  private startMultiTouchGesture() {
     if (gesture.pointers.size === 2) {
       gesture.lastCenter = getCenter(gesture.pointers);
       gesture.initialScale = this.state.zoom.value;
@@ -8768,10 +8833,13 @@ class App extends React.Component<AppProps, AppState> {
       values from appState. */
 
       const { currentItemStartArrowhead, currentItemEndArrowhead } = this.state;
+      const doubleArrowheads = this.doubleArrow.getArrowheads();
       const [startArrowhead, endArrowhead] =
-        elementType === "arrow"
-          ? [currentItemStartArrowhead, currentItemEndArrowhead]
-          : [null, null];
+        elementType !== "arrow"
+          ? [null, null]
+          : doubleArrowheads
+          ? [doubleArrowheads.start, doubleArrowheads.end]
+          : [currentItemStartArrowhead, currentItemEndArrowhead];
 
       const element =
         elementType === "arrow"

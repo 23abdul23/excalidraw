@@ -17,6 +17,17 @@ import { useComponentDrag } from "./useComponentDrag";
 import type { SystemDesignComponent } from "../data/systemDesign/components";
 import type { ComponentDrag } from "./useComponentDrag";
 
+/**
+ * Credits the owners of the logos ask for, wherever these appear. Their fixed
+ * wording, hence neither translated nor shortened:
+ * - https://redis.io/legal/trademark-policy/
+ * - https://www.oracle.com/legal/trademarks/
+ */
+const LOGO_CREDITS = [
+  "Redis is a registered trademark of Redis Ltd. Any rights therein are reserved to Redis Ltd.",
+  "Oracle, Java, MySQL, and NetSuite are registered trademarks of Oracle and/or its affiliates. Other names may be trademarks of their respective owners.",
+];
+
 const COMPONENTS_BY_CATEGORY = SYSTEM_DESIGN_COMPONENTS.reduce(
   (categories, component) => {
     const components = categories.get(component.category);
@@ -113,6 +124,11 @@ export const SystemDesignComponents = () => {
           </div>
         </section>
       ))}
+      <footer className="system-design-credits" lang="en" dir="ltr">
+        {LOGO_CREDITS.map((credit) => (
+          <p key={credit}>{credit}</p>
+        ))}
+      </footer>
       {drag && <DragPreview drag={drag} />}
     </div>
   );

@@ -163,6 +163,7 @@ import {
   strokeVariabilityVariableIcon,
 } from "../components/icons";
 
+import { useAtomValue } from "../editor-jotai";
 import { getLanguage, t } from "../i18n";
 import {
   canHaveArrowheads,
@@ -2305,6 +2306,15 @@ export const actionChangeArrowhead = register<{
   perform: (elements, appState, value, app) => {
     invariant(value, "actionChangeArrowhead: value must be defined");
 
+    const doubleArrowheads = app.doubleArrow.getArrowheads();
+    if (doubleArrowheads) {
+      app.doubleArrow.setArrowheads({
+        ...doubleArrowheads,
+        [value.position]: value.type,
+      });
+      return false;
+    }
+
     return {
       elements: changeProperty(elements, appState, (el) => {
         if (isLinearElement(el)) {
@@ -2340,6 +2350,13 @@ export const actionChangeArrowhead = register<{
   },
   PanelComponent: ({ elements, appState, updateData, app }) => {
     const isRTL = getLanguage().rtl;
+    // re-render when they change
+    useAtomValue(app.doubleArrow.atom);
+    const { start: currentStartArrowhead, end: currentEndArrowhead } =
+      app.doubleArrow.getArrowheads() ?? {
+        start: appState.currentItemStartArrowhead,
+        end: appState.currentItemEndArrowhead,
+      };
     const startArrowheadOptions = useMemo(
       () => getArrowheadOptions(!isRTL),
       [isRTL],
@@ -2363,10 +2380,9 @@ export const actionChangeArrowhead = register<{
               (element) =>
                 isLinearElement(element) && canHaveArrowheads(element.type)
                   ? getArrowheadForPicker(element.startArrowhead)
-                  : appState.currentItemStartArrowhead,
+                  : currentStartArrowhead,
               true,
-              (hasSelection) =>
-                hasSelection ? null : appState.currentItemStartArrowhead,
+              (hasSelection) => (hasSelection ? null : currentStartArrowhead),
             )}
             onChange={(value) => updateData({ position: "start", type: value })}
           />
@@ -2380,10 +2396,9 @@ export const actionChangeArrowhead = register<{
               (element) =>
                 isLinearElement(element) && canHaveArrowheads(element.type)
                   ? getArrowheadForPicker(element.endArrowhead)
-                  : appState.currentItemEndArrowhead,
+                  : currentEndArrowhead,
               true,
-              (hasSelection) =>
-                hasSelection ? null : appState.currentItemEndArrowhead,
+              (hasSelection) => (hasSelection ? null : currentEndArrowhead),
             )}
             onChange={(value) => updateData({ position: "end", type: value })}
           />

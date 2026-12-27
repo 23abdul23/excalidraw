@@ -6,7 +6,10 @@ import { memo, useMemo, useRef } from "react";
 import type { SvgCache } from "@excalidraw/excalidraw/hooks/useLibraryItemSvg";
 import type { LibraryItem } from "@excalidraw/excalidraw/types";
 
-import { createComponentElements } from "../data/systemDesign/components";
+import {
+  createComponentElements,
+  getComponentFiles,
+} from "../data/systemDesign/components";
 
 import type { SystemDesignComponent } from "../data/systemDesign/components";
 
@@ -40,6 +43,7 @@ export const ComponentPreview = memo(
       elements,
       svgCache,
       ref,
+      getComponentFiles(component.id),
     );
 
     return (

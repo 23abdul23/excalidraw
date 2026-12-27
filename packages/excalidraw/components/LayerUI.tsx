@@ -201,7 +201,7 @@ const LayerUI = ({
       defaultUIEnabled &&
       !appState.viewModeEnabled &&
       appState.openDialog?.name !== "elementLinkSelector",
-    stylesPanelMode,
+    `${stylesPanelMode}:${!!app.props.diagramTools}`,
   );
   const tunnels = useInitializeTunnels();
 

@@ -1013,6 +1013,7 @@ const ExcalidrawWrapper = () => {
         handleKeyboardGlobally={true}
         autoFocus={true}
         theme={editorTheme}
+        diagramTools={isSystemDesignMode}
         onThemeChange={setAppTheme}
         onLinkOpen={(element, event) => {
           if (element.link && isElementLink(element.link)) {

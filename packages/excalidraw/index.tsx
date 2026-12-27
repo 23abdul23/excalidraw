@@ -91,6 +91,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     interaction,
     ui,
     activeTool,
+    diagramTools = false,
     zenModeEnabled,
     gridModeEnabled,
     libraryReturnUrl,
@@ -237,6 +238,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
           interaction={interaction}
           ui={ui}
           activeTool={activeTool}
+          diagramTools={diagramTools}
           zenModeEnabled={zenModeEnabled}
           gridModeEnabled={gridModeEnabled}
           libraryReturnUrl={libraryReturnUrl}

@@ -6,6 +6,7 @@ import { KEYS, capitalizeString } from "@excalidraw/common";
 import type { PointerType } from "@excalidraw/element/types";
 
 import { trackEvent } from "../analytics";
+import { useAtomValue } from "../editor-jotai";
 import { t } from "../i18n";
 import { getShortcutKey } from "../shortcut";
 
@@ -17,6 +18,7 @@ import {
   DiamondIcon,
   EllipseIcon,
   ArrowIcon,
+  DoubleArrowIcon,
   LineIcon,
   FreedrawIcon,
   drawShapeToolIcon,
@@ -243,6 +245,8 @@ type ToolButtonBehavior = {
    * when lasso is the preferred selection tool
    */
   shortcutType?: ToolbarToolType;
+  /** further narrows down when the button is checked */
+  isChecked?: (app: AppClassProperties) => boolean;
   /**
    * custom activation — replaces the default track + `setActiveTool` (pen
    * detection still runs before it)
@@ -279,7 +283,9 @@ const createToolButton = (
         className={clsx({ fillable: config.fillable })}
         type="toggle"
         icon={config.icon}
-        checked={activeTool.type === type}
+        checked={
+          activeTool.type === type && (behavior?.isChecked?.(app) ?? true)
+        }
         disabled={isToolButtonDisabled(app, type)}
         title={shortcut ? `${label} — ${shortcut}` : label}
         keyBindingLabel={
@@ -323,7 +329,43 @@ export const HandToolButton = createToolButton("hand");
 export const RectangleToolButton = createToolButton("rectangle");
 export const DiamondToolButton = createToolButton("diamond");
 export const EllipseToolButton = createToolButton("ellipse");
-export const ArrowToolButton = createToolButton("arrow");
+export const ArrowToolButton = createToolButton("arrow", {
+  isChecked: (app) => !app.doubleArrow.isActive(),
+  onSelect: (app) => {
+    if (app.state.activeTool.type !== "arrow" || app.doubleArrow.isActive()) {
+      trackEvent("toolbar", "arrow", "ui");
+      app.setActiveTool({ type: "arrow" });
+    }
+  },
+});
+
+/** the arrow tool with a head at both ends, see `props.diagramTools` */
+export const DoubleArrowToolButton = ({
+  app,
+}: Pick<ToolButtonComponentProps, "app">) => {
+  // re-render when picked or left
+  useAtomValue(app.doubleArrow.atom);
+  const label = t("toolBar.arrowDouble");
+
+  return (
+    <IconButton
+      type="toggle"
+      icon={DoubleArrowIcon}
+      checked={app.doubleArrow.isActive()}
+      disabled={isToolButtonDisabled(app, "arrow")}
+      title={label}
+      aria-label={label}
+      data-testid="toolbar-arrow-double"
+      onSelect={({ pointerType }) => {
+        if (!app.state.penDetected && pointerType === "pen") {
+          app.togglePenMode(true);
+        }
+        trackEvent("toolbar", "arrow-double", "ui");
+        app.doubleArrow.activate();
+      }}
+    />
+  );
+};
 export const LineToolButton = createToolButton("line");
 export const FreedrawToolButton = createToolButton("freedraw");
 export const TextToolButton = createToolButton("text");
@@ -338,7 +380,12 @@ export const FrameToolButton = createToolButton("frame");
  */
 export const SelectionToolButton = createToolButton("selection", {
   onSelect: (app, { pointerType }) => {
-    if (app.state.activeTool.type === "selection" && pointerType !== null) {
+    if (
+      app.state.activeTool.type === "selection" &&
+      pointerType !== null &&
+      // the lasso has its own button
+      !app.props.diagramTools
+    ) {
       // pointer-clicking the active selection tool switches to lasso;
       // keyboard/AT activation stays on selection
       app.setActiveTool({ type: "lasso" });

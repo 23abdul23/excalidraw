@@ -3,6 +3,7 @@ import clsx from "clsx";
 
 import { KEYS, capitalizeString } from "@excalidraw/common";
 
+import { useAtomValue } from "../editor-jotai";
 import { t } from "../i18n";
 
 import { useTunnels } from "../context/tunnels";
@@ -10,12 +11,15 @@ import { useTunnels } from "../context/tunnels";
 import DropdownMenu from "./dropdownMenu/DropdownMenu";
 import { ToolPopover } from "./ToolPopover";
 import {
+  DoubleArrowToolButton,
   EraserToolButton,
   FrameToolButton,
   FreedrawToolPopover,
   getToolShortcut,
   HandToolButton,
   ImageToolButton,
+  LassoToolButton,
+  SelectionToolButton,
   SelectionToolPopover,
   TextToolButton,
   TOOLS,
@@ -26,6 +30,7 @@ import {
   TextIcon,
   ImageIcon,
   DotsIcon,
+  DoubleArrowIcon,
   frameToolIcon,
   EmbedIcon,
   laserPointerToolIcon,
@@ -109,9 +114,23 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
   const MIN_WIDTH = MIN_TOOLS * WIDTH + (MIN_TOOLS - 1) * GAP;
   const ADDITIONAL_WIDTH = WIDTH + GAP;
 
-  const showTextToolOutside = toolbarWidth >= MIN_WIDTH + 1 * ADDITIONAL_WIDTH;
-  const showImageToolOutside = toolbarWidth >= MIN_WIDTH + 2 * ADDITIONAL_WIDTH;
-  const showFrameToolOutside = toolbarWidth >= MIN_WIDTH + 3 * ADDITIONAL_WIDTH;
+  const fits = (additionalTools: number) =>
+    toolbarWidth >= MIN_WIDTH + additionalTools * ADDITIONAL_WIDTH;
+
+  const { diagramTools } = app.props;
+  // re-render when the double-sided arrow is picked or left
+  useAtomValue(app.doubleArrow.atom);
+  const isDoubleArrow = app.doubleArrow.isActive();
+
+  // the diagram tools come before the other ones
+  const showDoubleArrowOutside = !!diagramTools && fits(1);
+  // (it's in the popover of the selection tool otherwise)
+  const showLassoOutside = !!diagramTools && fits(2);
+  const diagramToolsCount = diagramTools ? 2 : 0;
+
+  const showTextToolOutside = fits(diagramToolsCount + 1);
+  const showImageToolOutside = fits(diagramToolsCount + 2);
+  const showFrameToolOutside = fits(diagramToolsCount + 3);
 
   const extraTools: readonly typeof activeTool.type[] = (
     [
@@ -132,9 +151,13 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
     }
     return true;
   });
-  const extraToolSelected = extraTools.includes(activeTool.type);
+  const isDoubleArrowFolded = isDoubleArrow && !showDoubleArrowOutside;
+  const extraToolSelected =
+    isDoubleArrowFolded || extraTools.includes(activeTool.type);
   const extraIcon = extraToolSelected
-    ? activeTool.type === "text"
+    ? isDoubleArrowFolded
+      ? DoubleArrowIcon
+      : activeTool.type === "text"
       ? TextIcon
       : activeTool.type === "image"
       ? ImageIcon
@@ -168,7 +191,14 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
       <HandToolButton {...toolProps} hideKeyBinding />
 
       {/* Selection Tool */}
-      <SelectionToolPopover {...toolProps} setAppState={setAppState} />
+      {showLassoOutside ? (
+        <>
+          <SelectionToolButton {...toolProps} hideShortcut />
+          <LassoToolButton {...toolProps} hideShortcut />
+        </>
+      ) : (
+        <SelectionToolPopover {...toolProps} setAppState={setAppState} />
+      )}
 
       {/* Free Draw */}
       <FreedrawToolPopover {...toolProps} />
@@ -203,7 +233,7 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
       <ToolPopover
         app={app}
         options={LINEAR_ELEMENT_TOOLS}
-        activeTool={activeTool}
+        activeTool={isDoubleArrow ? { type: "arrow-double" } : activeTool}
         defaultOption={lastActiveLinearElement}
         data-testid="toolbar-arrow"
         onToolChange={(type: string) => {
@@ -218,6 +248,8 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
           ) || LINEAR_ELEMENT_TOOLS[0]
         }
       />
+
+      {showDoubleArrowOutside && <DoubleArrowToolButton app={app} />}
 
       {/* Text Tool */}
       {showTextToolOutside && <TextToolButton {...toolProps} hideShortcut />}
@@ -259,6 +291,17 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
           className="App-toolbar__extra-tools-dropdown"
           align="start"
         >
+          {diagramTools && !showDoubleArrowOutside && (
+            <DropdownMenu.Item
+              onSelect={() => app.doubleArrow.activate()}
+              icon={DoubleArrowIcon}
+              data-testid="toolbar-arrow-double"
+              selected={isDoubleArrow}
+              disabled={isToolButtonDisabled(app, "arrow")}
+            >
+              {t("toolBar.arrowDouble")}
+            </DropdownMenu.Item>
+          )}
           {!showTextToolOutside && (
             <DropdownMenu.Item
               onSelect={() => app.setActiveTool({ type: "text" })}

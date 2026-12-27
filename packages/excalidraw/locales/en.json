@@ -344,6 +344,7 @@
     "diamond": "Diamond",
     "ellipse": "Ellipse",
     "arrow": "Arrow",
+    "arrowDouble": "Double-sided arrow",
     "line": "Line",
     "freedraw": "Draw",
     "text": "Text",
@@ -852,8 +853,7 @@
       "network": "Network",
       "compute": "Compute",
       "data": "Data",
-      "messaging": "Messaging",
-      "layout": "Layout"
+      "messaging": "Messaging"
     },
     "components": {
       "client": "Client",
@@ -867,12 +867,10 @@
       "worker": "Worker",
       "database": "Database",
       "mysql": "MySQL",
-      "mongodb": "MongoDB",
       "redis": "Redis",
       "cache": "Cache",
       "object-storage": "Object storage",
-      "message-queue": "Message queue",
-      "boundary": "Boundary"
+      "message-queue": "Message queue"
     }
   }
 }
