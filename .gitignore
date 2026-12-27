@@ -24,4 +24,7 @@ coverage
 dev-dist
 html
 meta*.json
+
+
+RESEARCH/
 .claude
