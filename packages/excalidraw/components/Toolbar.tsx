@@ -5,6 +5,7 @@ import { KEYS } from "@excalidraw/common";
 
 import { trackEvent } from "../analytics";
 import { useTunnels } from "../context/tunnels";
+import { useAtomValue } from "../editor-jotai";
 import { getFoldedTools } from "../hooks/useToolbarFolding";
 import { t } from "../i18n";
 
@@ -30,6 +31,7 @@ import {
 import {
   ArrowToolButton,
   DiamondToolButton,
+  DoubleArrowToolButton,
   EllipseToolButton,
   EraserToolButton,
   FreedrawToolPopover,
@@ -80,14 +82,17 @@ const ExtraToolsDropdown = ({
   const drawShapeToolSelected = activeTool.type === "autoshape";
   const laserToolSelected = activeTool.type === "laser";
   const bucketFillToolSelected = activeTool.type === "bucketfill";
+  // has a button in the toolbar otherwise
+  const showLassoTool = isFullStylesPanel && !app.props.diagramTools;
   const lassoToolSelected =
-    isFullStylesPanel &&
+    showLassoTool &&
     activeTool.type === "lasso" &&
     app.state.preferredSelectionTool.type !== "lasso";
   const embeddableToolSelected = activeTool.type === "embeddable";
-  const foldedToolSelected = foldedTools.find(
-    (type) => activeTool.type === type,
-  );
+  const isToolSelected = (type: FoldableToolType) =>
+    activeTool.type === type &&
+    !(type === "arrow" && app.doubleArrow.isActive());
+  const foldedToolSelected = foldedTools.find(isToolSelected);
 
   return (
     <DropdownMenu open={isExtraToolsMenuOpen}>
@@ -139,7 +144,10 @@ const ExtraToolsDropdown = ({
           <DropdownMenu.Item
             key={type}
             onSelect={() => {
-              if (app.state.activeTool.type !== type) {
+              if (
+                app.state.activeTool.type !== type ||
+                app.doubleArrow.isActive()
+              ) {
                 trackEvent("toolbar", type, "ui");
                 app.setActiveTool({ type });
               }
@@ -147,7 +155,7 @@ const ExtraToolsDropdown = ({
             icon={<>{TOOLS[type].icon}</>}
             shortcut={getToolLetter(type) || TOOLS[type].numericKey}
             data-testid={`toolbar-${type}`}
-            selected={activeTool.type === type}
+            selected={isToolSelected(type)}
             disabled={isToolButtonDisabled(app, type)}
           >
             {t(`toolBar.${type}`)}
@@ -215,7 +223,7 @@ const ExtraToolsDropdown = ({
         >
           {t("toolBar.bucketfill")}
         </DropdownMenu.Item>
-        {isFullStylesPanel && (
+        {showLassoTool && (
           <DropdownMenu.Item
             onSelect={() => app.setActiveTool({ type: "lasso" })}
             icon={LassoIcon}
@@ -280,6 +288,10 @@ export const Toolbar = ({
   const activeTool = appState.activeTool;
   const toolProps = { app, activeTool };
 
+  const { diagramTools } = app.props;
+  // re-render when the double-sided arrow is picked or left
+  useAtomValue(app.doubleArrow.atom);
+
   const foldedTools = getFoldedTools(foldedCount);
   const shows = (type: FoldableToolType) => !foldedTools.includes(type);
 
@@ -328,7 +340,19 @@ export const Toolbar = ({
         )}
 
         <HandToolButton {...toolProps} hideKeyBinding />
-        {isCompactStylesPanel ? (
+        {diagramTools ? (
+          <>
+            {/* the selection shortcut activates the preferred one */}
+            <SelectionToolButton
+              {...toolProps}
+              hideShortcut={appState.preferredSelectionTool.type === "lasso"}
+            />
+            <LassoToolButton
+              {...toolProps}
+              hideShortcut={appState.preferredSelectionTool.type !== "lasso"}
+            />
+          </>
+        ) : isCompactStylesPanel ? (
           <SelectionToolPopover {...toolProps} setAppState={setAppState} />
         ) : appState.preferredSelectionTool.type === "lasso" ? (
           <LassoToolButton {...toolProps} />
@@ -339,6 +363,7 @@ export const Toolbar = ({
         {shows("diamond") && <DiamondToolButton {...toolProps} />}
         {shows("ellipse") && <EllipseToolButton {...toolProps} />}
         {shows("arrow") && <ArrowToolButton {...toolProps} />}
+        {diagramTools && <DoubleArrowToolButton app={app} />}
         {shows("line") && <LineToolButton {...toolProps} />}
         {shows("freedraw") &&
           (isCompactStylesPanel ? (

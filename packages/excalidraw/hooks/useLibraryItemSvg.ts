@@ -4,18 +4,21 @@ import { exportScene } from "../scene/export";
 
 import { atom, useAtom } from "../editor-jotai";
 
-import type { LibraryItem } from "../types";
+import type { BinaryFiles, LibraryItem } from "../types";
 
 export type SvgCache = Map<LibraryItem["id"], SVGSVGElement>;
 
 export const libraryItemSvgsCache = atom<SvgCache>(new Map());
 
-const exportLibraryItemToSvg = async (elements: LibraryItem["elements"]) => {
+const exportLibraryItemToSvg = async (
+  elements: LibraryItem["elements"],
+  files: BinaryFiles | null,
+) => {
   return await exportScene({
     type: "svg",
     data: {
       elements,
-      files: null,
+      files,
     },
     config: {
       skipInliningFonts: true,
@@ -29,6 +32,8 @@ export const useLibraryItemSvg = (
   elements: LibraryItem["elements"] | undefined,
   svgCache: SvgCache,
   ref: React.RefObject<HTMLDivElement | null>,
+  /** of the images among the elements (must be referentially stable) */
+  files: BinaryFiles | null = null,
 ): SVGSVGElement | undefined => {
   const [svg, setSvg] = useState<SVGSVGElement>();
 
@@ -43,7 +48,7 @@ export const useLibraryItemSvg = (
         } else {
           // When there is no svg in cache export it and save to cache
           (async () => {
-            const exportedSvg = await exportLibraryItemToSvg(elements);
+            const exportedSvg = await exportLibraryItemToSvg(elements, files);
             // TODO: should likely be removed for custom fonts
             exportedSvg.querySelector(".style-fonts")?.remove();
 
@@ -56,12 +61,12 @@ export const useLibraryItemSvg = (
       } else {
         // When we have no id (usualy selected items from canvas) just export the svg
         (async () => {
-          const exportedSvg = await exportLibraryItemToSvg(elements);
+          const exportedSvg = await exportLibraryItemToSvg(elements, files);
           setSvg(exportedSvg);
         })();
       }
     }
-  }, [id, elements, svgCache, setSvg]);
+  }, [id, elements, files, svgCache, setSvg]);
 
   useEffect(() => {
     const node = ref.current;

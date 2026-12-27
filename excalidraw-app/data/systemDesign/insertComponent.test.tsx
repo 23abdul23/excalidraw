@@ -1,7 +1,10 @@
+import { actionChangeBackgroundColor } from "@excalidraw/excalidraw/actions/actionProperties";
 import {
   CaptureUpdateAction,
   Excalidraw,
+  exportScene,
   restoreElements,
+  serializeAsJSON,
 } from "@excalidraw/excalidraw";
 import { API } from "@excalidraw/excalidraw/tests/helpers/api";
 import { Keyboard, Pointer, UI } from "@excalidraw/excalidraw/tests/helpers/ui";
@@ -12,16 +15,26 @@ import {
   restoreOriginalGetBoundingClientRect,
   unmountComponent,
 } from "@excalidraw/excalidraw/tests/test-utils";
+import { pointFrom } from "@excalidraw/math";
 import {
+  getHoveredElementForBinding,
+  getNonDeletedElements,
+  hitElementItself,
   isBindableElement,
+  isImageElement,
   validateFractionalIndices,
 } from "@excalidraw/element";
 
+import type { GlobalPoint } from "@excalidraw/math";
 import type {
   ExcalidrawArrowElement,
   ExcalidrawElement,
+  FileId,
 } from "@excalidraw/element/types";
 
+import { LocalData } from "../LocalData";
+
+import removed from "./fixtures/removedComponents.json";
 import { SYSTEM_DESIGN_COMPONENTS } from "./components";
 import { insertComponent } from "./insertComponent";
 
@@ -146,7 +159,9 @@ describe("insertComponent", () => {
     expect(new Set(h.elements.flatMap(({ groupIds }) => groupIds)).size).toBe(
       2,
     );
-    const bodies = h.elements.filter((element) => isBindableElement(element));
+    const bodies = h.elements.filter(
+      (element) => isBindableElement(element) && !isImageElement(element),
+    );
     expect(bodies).toHaveLength(2);
     for (const body of bodies) {
       const [{ id }] = body.boundElements!;
@@ -174,25 +189,12 @@ describe("insertComponent", () => {
     API.setElements([frame]);
 
     insert("redis", 400, 350);
-    insert("boundary", 400, 350);
 
     for (const element of alive()) {
       if (element.id !== frame.id) {
         expect(element.frameId).toBe(frame.id);
       }
     }
-  });
-
-  it("puts a boundary behind what it's placed around", () => {
-    insert("redis", 600, 400);
-    insert("boundary", 600, 400);
-
-    expect(h.elements[0].id).toBe(getBody("boundary").id);
-    act(() => h.app.selection.clear());
-
-    mouse.clickAt(600, 440);
-    expect(h.state.selectedElementIds[getBody("redis").id]).toBe(true);
-    expect(h.state.selectedElementIds[getBody("boundary").id]).toBeFalsy();
   });
 
   it("selects the whole component on a tap inside", () => {
@@ -211,6 +213,145 @@ describe("insertComponent", () => {
     const before = await h.app.library.getLatestLibrary();
     insert("mysql", 300, 300);
     expect(await h.app.library.getLatestLibrary()).toEqual(before);
+  });
+
+  it("registers the logo, also for copies and exports", async () => {
+    insert("redis", 400, 400);
+    const getImages = () =>
+      alive().filter((element) => isImageElement(element));
+    const [{ fileId }] = getImages();
+    expect(Object.keys(h.app.files)).toEqual([fileId]);
+
+    Keyboard.withModifierKeys({ ctrl: true }, () => Keyboard.keyPress("d"));
+    expect(getImages().map((image) => image.fileId)).toEqual([fileId, fileId]);
+
+    Keyboard.undo();
+    Keyboard.undo();
+    expect(getImages()).toEqual([]);
+    Keyboard.redo();
+    expect(getImages()).toHaveLength(1);
+    expect(h.app.files[fileId!]).toBeTruthy();
+
+    const saved = JSON.parse(
+      serializeAsJSON(h.elements, h.state, h.app.files, "local"),
+    );
+    expect(saved.files[fileId!].dataURL).toBe(h.app.files[fileId!].dataURL);
+
+    const svg = await exportScene({
+      type: "svg",
+      data: {
+        elements: getNonDeletedElements(h.elements),
+        files: h.app.files,
+      },
+      config: { skipInliningFonts: true },
+    });
+    expect(svg.querySelector("image")?.getAttribute("href")).toBe(
+      h.app.files[fileId!].dataURL,
+    );
+  });
+
+  describe.each(["mysql", "redis"] as const)("logo of %s", (id) => {
+    const insertAndTapLogo = () => {
+      insert(id, 400, 400, "Sessions");
+      const body = getBody(id);
+      const position = [body.x + body.width / 2, body.y + 64] as const;
+      act(() => h.app.selection.clear());
+      mouse.clickAt(...position);
+      return { body, position };
+    };
+
+    it("selects the component, and edits the label on a double-click", () => {
+      const { body, position } = insertAndTapLogo();
+      expect(Object.keys(h.state.selectedGroupIds)).toEqual([...body.groupIds]);
+
+      // the first one enters the group
+      mouse.doubleClickAt(...position);
+      expect(h.state.selectedElementIds).toEqual({ [body.id]: true });
+      mouse.doubleClickAt(...position);
+
+      expect(h.state.croppingElementId).toBe(null);
+      expect(h.state.editingTextElement).toMatchObject({
+        containerId: body.id,
+        originalText: "Sessions",
+      });
+    });
+
+    it("stays visible, and bindable through the body, when recolored", () => {
+      const { body, position } = insertAndTapLogo();
+      act(() => {
+        h.app.actionManager.executeAction(actionChangeBackgroundColor, "api", {
+          color: "#ffec99",
+        });
+      });
+
+      const elements = getNonDeletedElements(h.elements);
+      const image = elements.findIndex((element) => isImageElement(element));
+      expect(elements[image - 1]).toMatchObject({
+        type: "line",
+        backgroundColor: "#ffec99",
+        opacity: 100,
+      });
+      const covering = elements.slice(image + 1).filter(
+        (element) =>
+          element.opacity > 0 &&
+          element.type !== "text" &&
+          hitElementItself({
+            point: pointFrom<GlobalPoint>(...position),
+            element,
+            threshold: 0,
+            elementsMap: h.app.scene.getNonDeletedElementsMap(),
+            overrideShouldTestInside: true,
+          }),
+      );
+      expect(covering).toEqual([]);
+      expect(
+        getHoveredElementForBinding(
+          pointFrom<GlobalPoint>(...position),
+          h.app.scene.getNonDeletedElements(),
+          h.app.scene.getNonDeletedElementsMap(),
+          h.state.zoom,
+        )?.id,
+      ).toBe(body.id);
+    });
+  });
+
+  it("restores a logo that is missing from the browser's storage", async () => {
+    insert("redis", 400, 400);
+    const { fileId } = h.elements.find((element) => isImageElement(element))!;
+    const { loadedFiles, erroredFiles } = await LocalData.fileStorage.getFiles([
+      fileId!,
+      "unknown" as FileId,
+    ]);
+    expect(loadedFiles.map(({ id }) => id)).toEqual([fileId]);
+    expect([...erroredFiles.keys()]).toEqual(["unknown"]);
+  });
+
+  it("opens and edits drawings with components that were removed", () => {
+    const elements = restoreElements(removed.elements as any, null, {
+      repairBindings: true,
+      deleteInvisibleElements: true,
+    });
+    expect(elements.map(({ id }) => id)).toEqual(
+      removed.elements.map(({ id }) => id),
+    );
+    API.setElements(elements);
+    act(() => h.app.selection.clear());
+
+    const body = getBody("mongodb" as SystemDesignComponentId);
+    const boundary = getBody("boundary" as SystemDesignComponentId);
+    const group = elements.filter(
+      ({ groupIds }) => groupIds[0] === body.groupIds[0],
+    );
+    API.setSelectedElements([...getNonDeletedElements(group)]);
+    Keyboard.keyPress("ArrowRight");
+    expect(getBody("mongodb" as SystemDesignComponentId).x).toBeGreaterThan(
+      elements.find(({ id }) => id === body.id)!.x - 1,
+    );
+    Keyboard.keyPress("Delete");
+    expect(alive().map(({ id }) => id)).toEqual([
+      boundary.id,
+      boundary.boundElements![0].id,
+    ]);
   });
 
   describe("connecting MySQL to Redis", () => {

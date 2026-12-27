@@ -11,12 +11,18 @@ import {
   render,
   restoreOriginalGetBoundingClientRect,
   screen,
+  waitFor,
 } from "@excalidraw/excalidraw/tests/test-utils";
+
+import type { ExcalidrawImageElement } from "@excalidraw/element/types";
 
 import en from "../../packages/excalidraw/locales/en.json";
 import ExcalidrawApp from "../App";
 import { STORAGE_KEYS } from "../app_constants";
-import { SYSTEM_DESIGN_COMPONENTS } from "../data/systemDesign/components";
+import {
+  SYSTEM_DESIGN_COMPONENTS,
+  getComponentFiles,
+} from "../data/systemDesign/components";
 
 const { h } = window;
 
@@ -156,6 +162,16 @@ describe("system design mode", () => {
 
     API.setAppState({ viewModeEnabled: true });
     expect(queryComponent("client")).toBeNull();
+  });
+
+  it.each([
+    "Redis is a registered trademark of Redis Ltd. Any rights therein are reserved to Redis Ltd.",
+    "Oracle, Java, MySQL, and NetSuite are registered trademarks of Oracle and/or its affiliates. Other names may be trademarks of their respective owners.",
+  ])("credits the owner of a logo: %s", async (credit) => {
+    await renderApp();
+    expect(screen.queryByText(credit)).toBeNull();
+    fireEvent.click(toggle());
+    expect(screen.getByText(credit)).toBeVisible();
   });
 
   describe("placing", () => {
@@ -305,6 +321,57 @@ describe("system design mode", () => {
       expect(h.state.activeTool.type).toBe("selection");
       expect(h.state.selectedElementIds[bodies()[0].id]).toBe(true);
     });
+  });
+
+  it.each(
+    SYSTEM_DESIGN_COMPONENTS.map(({ id }) => id).filter(getComponentFiles),
+  )("shows and places the logo of %s", async (id) => {
+    await renderApp();
+    fireEvent.click(toggle());
+
+    await waitFor(
+      () => {
+        expect(
+          component(id).querySelector("image")?.getAttribute("href"),
+        ).toMatch(/^data:image\//);
+      },
+      // the previews of all components are exported first
+      { timeout: 5000 },
+    );
+
+    tap(id, "pen");
+    const image = h.elements.find((element) => element.type === "image");
+    expect(h.app.files).toHaveProperty([
+      (image as ExcalidrawImageElement).fileId!,
+    ]);
+  });
+
+  it("keeps the arrow tool active in this mode only", async () => {
+    await renderApp();
+    const drawArrow = () => {
+      const pointer = { pointerId: 1, pointerType: "pen", button: 0 };
+      const canvas = GlobalTestState.interactiveCanvas;
+      act(() => h.app.setActiveTool({ type: "arrow" }));
+      fireEvent.pointerDown(canvas, { ...pointer, clientX: 99, clientY: 99 });
+      fireEvent.pointerMove(canvas, { ...pointer, clientX: 150, clientY: 150 });
+      fireEvent.pointerMove(canvas, { ...pointer, clientX: 300, clientY: 300 });
+      fireEvent.pointerUp(canvas, { ...pointer, clientX: 300, clientY: 300 });
+    };
+
+    drawArrow();
+    expect(h.state.activeTool.type).toBe("selection");
+    expect(screen.queryByTestId("toolbar-arrow-double")).toBeNull();
+
+    fireEvent.click(toggle());
+    drawArrow();
+    expect(h.state.activeTool.type).toBe("arrow");
+
+    fireEvent.click(screen.getByTestId("toolbar-arrow-double"));
+    drawArrow();
+    fireEvent.click(toggle());
+    expect(screen.queryByTestId("toolbar-arrow-double")).toBeNull();
+    expect(JSON.stringify(localStorage)).not.toContain('"doubleArrow');
+    expect(h.state.currentItemStartArrowhead).toBeNull();
   });
 
   it("lists the components in a sidebar on a phone", async () => {

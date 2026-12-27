@@ -172,7 +172,8 @@ export const actionFinalize = register<FormData>({
           });
         }
 
-        const activeToolLocked = appState.activeTool?.locked;
+        const activeToolLocked =
+          appState.activeTool?.locked || app.isArrowToolKept();
 
         return {
           elements:
@@ -407,6 +408,10 @@ export const actionFinalize = register<FormData>({
         }
       : selectedLinearElement;
 
+    // the next arrow mustn't start by grabbing or editing this one
+    const deselects =
+      isDrawShapeTool || (keepActiveTool && app.isArrowToolKept());
+
     return {
       elements: newElements,
       appState: {
@@ -420,7 +425,7 @@ export const actionFinalize = register<FormData>({
         editingTextElement: null,
         suggestedBinding: null,
         frameToHighlight: null,
-        selectedElementIds: isDrawShapeTool
+        selectedElementIds: deselects
           ? {}
           : element && !isToolLocked && appState.activeTool.type !== "freedraw"
           ? {
@@ -429,7 +434,7 @@ export const actionFinalize = register<FormData>({
             }
           : appState.selectedElementIds,
 
-        selectedLinearElement: isDrawShapeTool ? null : selectedLinearElement,
+        selectedLinearElement: deselects ? null : selectedLinearElement,
       },
       // TODO: #7348 we should not capture everything, but if we don't, it leads to incosistencies -> revisit
       captureUpdate: shouldCommit

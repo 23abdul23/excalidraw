@@ -1,8 +1,10 @@
 import {
+  DRAGGING_THRESHOLD,
   POINTER_BUTTON,
   TOUCH_CTX_MENU_TIMEOUT,
   viewportCoordsToSceneCoords,
 } from "@excalidraw/common";
+import { pointDistance, pointFrom } from "@excalidraw/math";
 
 import {
   actionAddToLibrary,
@@ -98,10 +100,20 @@ export class AppContextMenu {
     if (this.app.pan.consumesContextMenuEvent()) {
       return;
     }
+    const { pointerType } = event.nativeEvent as PointerEvent;
+    const { palmRejection } = this.app;
     // a palm resting next to the pen isn't a long press
     if (
-      (event.nativeEvent as PointerEvent).pointerType === "touch" &&
-      this.app.palmRejection.isActive()
+      pointerType === "touch" &&
+      (palmRejection.isActive() || palmRejection.isPenOnly())
+    ) {
+      return;
+    }
+    // (some tablets still report a long press once the pen is on its way)
+    if (
+      pointerType === "pen" &&
+      this.app.props.diagramTools &&
+      this.isPressDragged()
     ) {
       return;
     }
@@ -114,6 +126,23 @@ export class AppContextMenu {
           ? (event.nativeEvent as PointerEvent).pointerType
           : undefined,
     });
+  };
+
+  /** whether the press in progress has moved, e.g. is dragging or selecting
+   * (by more than the hand shakes: an element follows any movement) */
+  private isPressDragged = () => {
+    const { lastPointerDownEvent, lastPointerMoveEvent, state } = this.app;
+    return (
+      state.cursorButton === "down" &&
+      !!lastPointerDownEvent &&
+      !!lastPointerMoveEvent &&
+      lastPointerMoveEvent.pointerId === lastPointerDownEvent.pointerId &&
+      lastPointerMoveEvent.timeStamp >= lastPointerDownEvent.timeStamp &&
+      pointDistance(
+        pointFrom(lastPointerDownEvent.clientX, lastPointerDownEvent.clientY),
+        pointFrom(lastPointerMoveEvent.clientX, lastPointerMoveEvent.clientY),
+      ) > DRAGGING_THRESHOLD
+    );
   };
 
   /** opens the context menu for the element under the pointer, or the canvas */

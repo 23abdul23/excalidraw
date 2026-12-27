@@ -44,6 +44,7 @@ import { SAVE_TO_LOCAL_STORAGE_TIMEOUT, STORAGE_KEYS } from "../app_constants";
 import { FileManager } from "./FileManager";
 import { FileStatusStore } from "./fileStatusStore";
 import { Locker } from "./Locker";
+import { getLogo } from "./systemDesign/logos";
 import { updateBrowserStateVersion } from "./tabSync";
 
 const filesStore = createStore("files-db", "files-store");
@@ -183,8 +184,10 @@ export class LocalData {
 
           const filesToSave: [FileId, BinaryFileData][] = [];
 
-          filesData.forEach((data, index) => {
+          filesData.forEach((storedData, index) => {
             const id = ids[index];
+            // another tab may have cleared the file as unused
+            const data = storedData ?? getLogo(id);
             if (data) {
               const _data: BinaryFileData = {
                 ...data,

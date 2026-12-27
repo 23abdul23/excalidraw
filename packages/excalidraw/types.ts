@@ -907,6 +907,14 @@ export type UIControl =
 export interface ExcalidrawProps {
   className?: string;
   /**
+   * Suits the toolbar to drawing diagrams: the arrow tool stays active after
+   * drawing an arrow, and the lasso and a double-sided arrow get a button.
+   * Can be changed at any time.
+   *
+   * @default false
+   */
+  diagramTools?: boolean;
+  /**
    * Document that owns Excalidraw's mounted DOM.
    *
    * Set only when it differs from the global `document`, such as when code
@@ -1341,6 +1349,7 @@ export type AppClassProperties = {
   flowchart: App["flowchart"];
   drawShape: App["drawShape"];
   arrowText: App["arrowText"];
+  doubleArrow: App["doubleArrow"];
   text: App["text"];
   textTool: App["textTool"];
   cursor: App["cursor"];
@@ -1353,6 +1362,7 @@ export type AppClassProperties = {
   wrap: App["wrap"];
   modifiers: App["modifiers"];
   isToolLocked: App["isToolLocked"];
+  isArrowToolKept: App["isArrowToolKept"];
   getEffectiveGridSize: App["getEffectiveGridSize"];
   setPlugins: App["setPlugins"];
   plugins: App["plugins"];

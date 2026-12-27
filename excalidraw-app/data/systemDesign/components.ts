@@ -6,6 +6,7 @@ import {
 } from "@excalidraw/common";
 import {
   convertToExcalidrawElements,
+  newImageElement,
   newLinearElement,
   syncInvalidIndices,
 } from "@excalidraw/element";
@@ -18,14 +19,16 @@ import type {
 } from "@excalidraw/element/types";
 import type { RenderEnvironment } from "@excalidraw/element";
 import type { TranslationKeys } from "@excalidraw/excalidraw/i18n";
+import type { BinaryFileData, BinaryFiles } from "@excalidraw/excalidraw/types";
+
+import { MYSQL_LOGO, REDIS_LOGO } from "./logos";
 
 export type SystemDesignCategory =
   | "client"
   | "network"
   | "compute"
   | "data"
-  | "messaging"
-  | "layout";
+  | "messaging";
 
 /** [stroke, fill] */
 type Colors = readonly [stroke: string, fill: string];
@@ -48,9 +51,10 @@ type Shape = {
   radius?: number;
   colors: Colors;
   labelAlign?: Pick<ExcalidrawTextElement, "textAlign" | "verticalAlign">;
-  dashed?: boolean;
+  /** drawn on the body, see `createLogo` */
+  logo?: BinaryFileData;
   /** given the body's size, as a long label makes it grow */
-  decorate?: (width: number, height: number) => Line[];
+  decorate: (width: number, height: number) => Line[];
 };
 
 const COLORS: Record<
@@ -62,8 +66,7 @@ const COLORS: Record<
   | "red"
   | "orange"
   | "teal"
-  | "grape"
-  | "outline",
+  | "grape",
   Colors
 > = {
   gray: [COLOR_PALETTE.gray[4], COLOR_PALETTE.gray[1]],
@@ -75,7 +78,6 @@ const COLORS: Record<
   orange: [COLOR_PALETTE.orange[4], COLOR_PALETTE.orange[1]],
   teal: [COLOR_PALETTE.teal[4], COLOR_PALETTE.teal[1]],
   grape: [COLOR_PALETTE.grape[4], COLOR_PALETTE.grape[1]],
-  outline: [COLOR_PALETTE.gray[3], COLOR_PALETTE.transparent],
 };
 
 const LABEL_FONT_SIZE = 20;
@@ -136,6 +138,16 @@ const cylinder = (colors: Colors): Shape => ({
       fill: "body",
     },
   ],
+});
+
+/** On white (near black in the dark theme), with the logo above the label */
+const withLogo = (shape: Shape, file: BinaryFileData): Shape => ({
+  ...shape,
+  width: 150,
+  height: 130,
+  colors: [shape.colors[0], COLOR_PALETTE.white],
+  labelAlign: LABEL_BELOW_ICON,
+  logo: file,
 });
 
 /** keeps the ids as the keys' type */
@@ -324,9 +336,8 @@ const SHAPES = defineShapes({
     },
   },
   database: cylinder(COLORS.gray),
-  mysql: cylinder(COLORS.blue),
-  mongodb: cylinder(COLORS.green),
-  redis: cylinder(COLORS.red),
+  mysql: withLogo(cylinder(COLORS.blue), MYSQL_LOGO),
+  redis: withLogo(cylinder(COLORS.red), REDIS_LOGO),
   // a lightning bolt, for fast
   cache: {
     type: "rectangle",
@@ -389,16 +400,6 @@ const SHAPES = defineShapes({
       ];
     },
   },
-  // a region to place other components in
-  boundary: {
-    type: "rectangle",
-    width: 420,
-    height: 280,
-    radius: 16,
-    colors: COLORS.outline,
-    dashed: true,
-    labelAlign: { textAlign: "left", verticalAlign: "top" },
-  },
 });
 
 export type SystemDesignComponentId = keyof typeof SHAPES;
@@ -437,13 +438,11 @@ export const SYSTEM_DESIGN_COMPONENTS: readonly SystemDesignComponent[] = [
   component("service", "compute", 152, 90),
   component("worker", "compute", 134, 134),
   component("database", "data", 140, 105),
-  component("mysql", "data", 140, 105),
-  component("mongodb", "data", 140, 105),
-  component("redis", "data", 140, 105),
+  component("mysql", "data", 150, 135),
+  component("redis", "data", 150, 135),
   component("cache", "data"),
   component("object-storage", "data", 146, 124),
   component("message-queue", "messaging"),
-  component("boundary", "layout"),
 ];
 
 const createLine = (
@@ -477,11 +476,60 @@ const createLine = (
 };
 
 /**
+ * The logo, and the outline and fill of the body, which itself is invisible.
+ *
+ * The body has to be in front for arrows to bind to it (an image hides what is
+ * behind it, and its outline is the same as the body's) and for a double-click
+ * on the logo to edit the label, not to crop the image. Being invisible, it
+ * doesn't cover the logo when it's given another background.
+ */
+const createLogo = (
+  file: BinaryFileData,
+  { width, height, radius = 0 }: Shape,
+  body: ExcalidrawElement,
+) => {
+  const corner = (x: number, y: number, from: number) =>
+    arc([x, y], [radius, radius], from, from + 90);
+  const outline = [
+    ...corner(radius, radius, 180),
+    ...corner(body.width - radius, radius, 270),
+    ...corner(body.width - radius, body.height - radius, 0),
+    ...corner(radius, body.height - radius, 90),
+  ];
+
+  return [
+    createLine({ points: [...outline, outline[0]], fill: "body" }, body),
+    newImageElement({
+      type: "image",
+      x: body.x,
+      y: body.y,
+      width,
+      height,
+      roundness: body.roundness,
+      groupIds: body.groupIds,
+      fileId: file.id,
+    }),
+  ];
+};
+
+/** The files a component's elements refer to. Same object for every call. */
+export const getComponentFiles = (
+  id: SystemDesignComponentId,
+): BinaryFiles | null => COMPONENT_FILES.get(id) ?? null;
+
+const COMPONENT_FILES = new Map<SystemDesignComponentId, BinaryFiles>(
+  SYSTEM_DESIGN_COMPONENTS.flatMap(({ id }) => {
+    const file = SHAPES[id].logo;
+    return file ? [[id, { [file.id]: file }]] : [];
+  }),
+);
+
+/**
  * Creates a component's elements, with fresh ids and its body at the origin.
  *
  * A component is a group of native elements that any Excalidraw can open. Its
- * body holds the label and is the only element that arrows can bind to, which
- * is why the rest is made of lines.
+ * body holds the label and is the element that arrows bind to, which is why the
+ * rest is made of lines (but for a logo, see `createLogo`).
  */
 export const createComponentElements = (
   id: SystemDesignComponentId,
@@ -491,7 +539,7 @@ export const createComponentElements = (
 ): readonly ExcalidrawElement[] => {
   const shape = SHAPES[id];
   const [stroke, fill] = shape.colors;
-  const groupIds = shape.decorate ? [randomId()] : [];
+  const groupIds = [randomId()];
 
   const [body, ...labels] = convertToExcalidrawElements(
     [
@@ -507,7 +555,7 @@ export const createComponentElements = (
         strokeColor: stroke,
         backgroundColor: fill,
         fillStyle: "solid",
-        strokeStyle: shape.dashed ? "dashed" : "solid",
+        opacity: shape.logo ? 0 : 100,
         groupIds,
         // identifies the component once its label has been edited
         customData: { systemDesign: { id, v: 1 } },
@@ -524,13 +572,14 @@ export const createComponentElements = (
   );
 
   // a label that doesn't fit has made the body grow
-  const lines = shape.decorate?.(body.width, body.height) ?? [];
+  const lines = shape.decorate(body.width, body.height);
   const createLines = (behind: boolean) =>
     lines
       .filter((line) => !!line.behind === behind)
       .map((line) => createLine(line, body));
 
   return syncInvalidIndices([
+    ...(shape.logo ? createLogo(shape.logo, shape, body) : []),
     ...createLines(true),
     body,
     ...labels,

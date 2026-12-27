@@ -369,6 +369,17 @@ export const ArrowIcon = createIcon(
   tablerIconProps,
 );
 
+// custom: `ArrowIcon` with a head at both ends
+export const DoubleArrowIcon = createIcon(
+  <g strokeWidth="1.5">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <line x1="4" y1="12" x2="20" y2="12" />
+    <polyline points="7.5 8.5 4 12 7.5 15.5" />
+    <polyline points="16.5 8.5 20 12 16.5 15.5" />
+  </g>,
+  tablerIconProps,
+);
+
 // custom?
 export const LineIcon = createIcon(
   <path d="M4.167 10h11.666" strokeWidth="1.5" />,

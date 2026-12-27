@@ -70,6 +70,18 @@
     }
   }
 
+  .system-design-credits {
+    margin-top: 1rem;
+    font-size: 0.625rem;
+    line-height: 1.4;
+    color: var(--text-primary-color);
+    opacity: 0.7;
+
+    p {
+      margin: 0.25rem 0 0;
+    }
+  }
+
   .system-design-component {
     // vertical moves scroll the panel, any other drags the component out
     touch-action: pan-y;
@@ -126,6 +138,12 @@
     display: block;
     pointer-events: none;
     filter: var(--theme-filter);
+
+    // images keep their colors in dark mode, as on the canvas
+    use,
+    image {
+      filter: var(--theme-filter);
+    }
   }
 
   .system-design-drag-preview {
