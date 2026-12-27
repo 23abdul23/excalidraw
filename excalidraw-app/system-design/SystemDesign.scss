@@ -148,4 +148,13 @@
   &:not(.excalidraw--mobile) .compact-action-item {
     --default-button-size: 2.75rem;
   }
+
+  .default-sidebar-trigger {
+    min-width: var(--lg-button-size);
+  }
+
+  // points at the help button from where the panel is
+  &:not(.excalidraw--mobile) .welcome-screen-decor-hint--help {
+    display: none;
+  }
 }

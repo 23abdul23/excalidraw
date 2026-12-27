@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import { getCommonBounds } from "@excalidraw/element";
 import { serializeAsJSON } from "@excalidraw/excalidraw";
-import en from "../../packages/excalidraw/locales/en.json";
 import { API } from "@excalidraw/excalidraw/tests/helpers/api";
 import {
   GlobalTestState,
@@ -14,6 +13,7 @@ import {
   screen,
 } from "@excalidraw/excalidraw/tests/test-utils";
 
+import en from "../../packages/excalidraw/locales/en.json";
 import ExcalidrawApp from "../App";
 import { STORAGE_KEYS } from "../app_constants";
 import { SYSTEM_DESIGN_COMPONENTS } from "../data/systemDesign/components";
