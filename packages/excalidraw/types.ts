@@ -533,7 +533,7 @@ export type UIAppState = Omit<
 >;
 
 export type Gesture = {
-  pointers: Map<number, PointerCoords>;
+  pointers: Map<number, PointerCoords & { pointerType: string }>;
   lastCenter: { x: number; y: number } | null;
   initialDistance: number | null;
   initialScale: number | null;

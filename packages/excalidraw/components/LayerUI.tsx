@@ -441,11 +441,9 @@ const LayerUI = ({
                   // in compact UI the pen mode button lives outside the
                   // toolbar, as a separate floating button below the compact
                   // actions menu (same as we render it on mobile); shown
-                  // alongside the compact actions island, i.e. when a
-                  // drawing tool or elements are selected
-                  ...(isCompactStylesPanel &&
-                  !appState.viewModeEnabled &&
-                  shouldRenderSelectedShapeActions
+                  // with any tool once a pen was used, as the pen mode also
+                  // applies when nothing is selected
+                  ...(isCompactStylesPanel && !appState.viewModeEnabled
                     ? [
                         editorItem(
                           "pen-mode",

@@ -98,6 +98,13 @@ export class AppContextMenu {
     if (this.app.pan.consumesContextMenuEvent()) {
       return;
     }
+    // a palm resting next to the pen isn't a long press
+    if (
+      (event.nativeEvent as PointerEvent).pointerType === "touch" &&
+      this.app.palmRejection.isActive()
+    ) {
+      return;
+    }
     this.open({
       clientX: event.clientX,
       clientY: event.clientY,

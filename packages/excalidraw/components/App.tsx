@@ -359,6 +359,7 @@ import { AppDuplicate } from "./App.duplicate";
 import { AppFlowchart } from "./App.flowchart";
 import { AppFonts } from "./App.fonts";
 import { AppModifiers } from "./App.modifiers";
+import { AppPalmRejection } from "./App.palmRejection";
 import { AppPan } from "./App.pan";
 import { AppViewport, RIGHT_SIDEBAR_WIDTH } from "./App.viewport";
 import { AppWheel } from "./App.wheel";
@@ -588,6 +589,21 @@ class App extends React.Component<AppProps, AppState> {
   public cursor: AppCursor = new AppCursor(this);
   public ellipseArc: AppEllipseArc = new AppEllipseArc(this);
   public arrowText: AppArrowText = new AppArrowText(this);
+  public palmRejection: AppPalmRejection = new AppPalmRejection(this, {
+    releaseTouches: () => {
+      const touches = Array.from(gesture.pointers)
+        .filter(([, { pointerType }]) => pointerType === "touch")
+        .map(([pointerId]) => pointerId);
+      if (touches.length) {
+        touches.forEach((pointerId) => gesture.pointers.delete(pointerId));
+        gesture.lastCenter = null;
+        gesture.initialDistance = null;
+        gesture.initialScale = null;
+        this.contextMenu.resetLongPress();
+      }
+      return touches;
+    },
+  });
   public pan: AppPan = new AppPan(this, {
     getPointerCount: () => gesture.pointers.size,
     isDraggingScrollBar: () => isDraggingScrollBar,
@@ -3319,6 +3335,7 @@ class App extends React.Component<AppProps, AppState> {
     this.modifiers.reset();
     isDraggingScrollBar = false;
     this.host.setPointerUp(null);
+    this.palmRejection.reset();
 
     gesture.pointers.clear();
     gesture.lastCenter = null;
@@ -4575,6 +4592,11 @@ class App extends React.Component<AppProps, AppState> {
       event.preventDefault();
     }
 
+    // a palm next to the pen is neither a tap nor a second finger
+    if (this.palmRejection.hasIgnoredTouches()) {
+      return;
+    }
+
     if (!didTapTwice) {
       didTapTwice = true;
 
@@ -4635,6 +4657,9 @@ class App extends React.Component<AppProps, AppState> {
       return;
     }
     this.contextMenu.resetLongPress();
+    if (this.palmRejection.isActive()) {
+      return;
+    }
     if (event.touches.length > 0) {
       this.setState({
         previousSelectedElementIds: {},
@@ -7668,6 +7693,11 @@ class App extends React.Component<AppProps, AppState> {
   private handleCanvasPointerDown = (
     event: React.PointerEvent<HTMLElement>,
   ) => {
+    // first, as anything below may end the pen's gesture
+    if (this.palmRejection.handlePointerDown(event)) {
+      return;
+    }
+
     if (
       !this.isInteractionEnabled() &&
       !this.isToolSupported(this.state.activeTool.type)
@@ -8175,6 +8205,7 @@ class App extends React.Component<AppProps, AppState> {
     gesture.pointers.set(event.pointerId, {
       x: event.clientX,
       y: event.clientY,
+      pointerType: event.pointerType,
     });
 
     if (gesture.pointers.size === 2) {
@@ -8197,6 +8228,7 @@ class App extends React.Component<AppProps, AppState> {
       gesture.pointers.set(event.pointerId, {
         x: event.clientX,
         y: event.clientY,
+        pointerType: event.pointerType,
       });
     }
 

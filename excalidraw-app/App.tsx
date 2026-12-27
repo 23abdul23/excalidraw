@@ -145,6 +145,9 @@ import { AIComponents } from "./components/AI";
 import { ExcalidrawPlusIframeExport } from "./ExcalidrawPlusIframeExport";
 import { fontProviders } from "./data/googleFonts";
 
+import { SystemDesignUI } from "./system-design/SystemDesignUI";
+import { useSystemDesignMode } from "./system-design/useSystemDesignMode";
+
 import "./index.scss";
 
 import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
@@ -374,6 +377,7 @@ const initializeScene = async (opts: {
 };
 
 const ExcalidrawWrapper = () => {
+  const [isSystemDesignMode, setSystemDesignMode] = useSystemDesignMode();
   const excalidrawAPI = useExcalidrawAPI();
 
   const [errorMessage, setErrorMessage] = useState("");
@@ -959,6 +963,7 @@ const ExcalidrawWrapper = () => {
       style={{ height: "100%" }}
       className={clsx("excalidraw-app", {
         "is-collaborating": isCollaborating,
+        "excalidraw-app--system-design": isSystemDesignMode,
       })}
     >
       <Excalidraw
@@ -1020,6 +1025,10 @@ const ExcalidrawWrapper = () => {
           }
         }}
       >
+        <SystemDesignUI
+          enabled={isSystemDesignMode}
+          onChange={setSystemDesignMode}
+        />
         {collabAPI && isCollabAvailable && (
           <Region area="top-right">
             {/* not while collaborating (the collaborator list needs the

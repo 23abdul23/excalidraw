@@ -842,5 +842,37 @@
     "spacebar": "Space",
     "delete": "Delete",
     "mmb": "Scroll wheel"
+  },
+  "systemDesign": {
+    "mode": "System design mode",
+    "modeShort": "System design",
+    "componentsTitle": "Components",
+    "categories": {
+      "client": "Clients",
+      "network": "Network",
+      "compute": "Compute",
+      "data": "Data",
+      "messaging": "Messaging",
+      "layout": "Layout"
+    },
+    "components": {
+      "client": "Client",
+      "mobile": "Mobile",
+      "dns": "DNS",
+      "cdn": "CDN",
+      "load-balancer": "Load balancer",
+      "api-gateway": "API gateway",
+      "server": "Server",
+      "service": "Service",
+      "worker": "Worker",
+      "database": "Database",
+      "mysql": "MySQL",
+      "mongodb": "MongoDB",
+      "redis": "Redis",
+      "cache": "Cache",
+      "object-storage": "Object storage",
+      "message-queue": "Message queue",
+      "boundary": "Boundary"
+    }
   }
 }
