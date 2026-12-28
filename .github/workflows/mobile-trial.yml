@@ -41,11 +41,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm install --frozen-lockfile
         working-directory: apps/mobile
+      - run: pnpm exec tsc
+        working-directory: apps/mobile
+      - run: pnpm test
+        working-directory: apps/mobile
       - run: pnpm exec expo prebuild --platform android --no-install
         working-directory: apps/mobile
       # signed with the template's public debug key: anyone could sign an update
-      - run: ./gradlew assembleRelease --console=plain
+      - name: Build the APK
+        id: build
+        # sets `pipefail`, so that a failed build fails the step
+        shell: bash
+        run: ./gradlew assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log"
         working-directory: apps/mobile/android
+      - name: Show why the build failed
+        if: failure() && steps.build.outcome == 'failure'
+        run: bash .github/mobile-trial/report-build.sh "$RUNNER_TEMP/gradle.log"
       - name: Check the app id and architecture
         run: |
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -74,11 +85,4 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          # each line runs in its own shell, and a failing one fails the step
-          script: |
-            adb install "$APK"
-            adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1
-            sleep 30
-            adb logcat -d -b crash
-            ! adb logcat -d -b crash | grep -qF "$APP_ID"
-            adb shell pidof "$APP_ID"
+          script: bash .github/mobile-trial/start-app.sh
