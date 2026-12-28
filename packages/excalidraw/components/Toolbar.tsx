@@ -227,6 +227,7 @@ const ExtraToolsDropdown = ({
           <DropdownMenu.Item
             onSelect={() => app.setActiveTool({ type: "lasso" })}
             icon={LassoIcon}
+            shortcut={getToolLetter("lasso")}
             data-testid="toolbar-lasso"
             selected={lassoToolSelected}
             disabled={isToolButtonDisabled(app, "lasso")}
@@ -342,15 +343,13 @@ export const Toolbar = ({
         <HandToolButton {...toolProps} hideKeyBinding />
         {diagramTools ? (
           <>
-            {/* the selection shortcut activates the preferred one */}
+            {/* the selection shortcut activates the preferred one, so only
+                the selection button can lose it */}
             <SelectionToolButton
               {...toolProps}
               hideShortcut={appState.preferredSelectionTool.type === "lasso"}
             />
-            <LassoToolButton
-              {...toolProps}
-              hideShortcut={appState.preferredSelectionTool.type !== "lasso"}
-            />
+            <LassoToolButton {...toolProps} />
           </>
         ) : isCompactStylesPanel ? (
           <SelectionToolPopover {...toolProps} setAppState={setAppState} />

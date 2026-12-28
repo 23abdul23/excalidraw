@@ -21,6 +21,8 @@ type ToolOption = {
   icon: React.ReactNode;
   title: string;
   fillable?: boolean;
+  shortcut?: string;
+  keyBindingLabel?: string;
 };
 
 type ToolPopoverProps = {
@@ -32,6 +34,9 @@ type ToolPopoverProps = {
   onToolChange: (type: string) => void;
   displayedOption: ToolOption;
 };
+
+const withShortcut = (label: string, shortcut?: string) =>
+  shortcut ? `${label} — ${shortcut}` : label;
 
 export const ToolPopover = ({
   app,
@@ -73,7 +78,11 @@ export const ToolPopover = ({
           disabled={options.every((option) =>
             isToolButtonDisabled(app, option.type),
           )}
-          title={capitalizeString(displayedOption.title)}
+          title={withShortcut(
+            capitalizeString(displayedOption.title),
+            displayedOption.shortcut,
+          )}
+          aria-keyshortcuts={displayedOption.shortcut}
           aria-label={capitalizeString(displayedOption.title)}
           data-testid={dataTestId}
           onSelect={() => {
@@ -88,26 +97,30 @@ export const ToolPopover = ({
         sideOffset={SIDE_OFFSET}
         collisionBoundary={container ?? undefined}
       >
-        {options.map(({ type, icon, title, fillable }) => (
-          <IconButton
-            className={clsx({ fillable })}
-            key={type}
-            type="toggle"
-            icon={icon}
-            checked={currentType === type}
-            disabled={isToolButtonDisabled(app, type)}
-            title={capitalizeString(type)}
-            aria-label={capitalizeString(type)}
-            data-testid={`toolbar-${type}`}
-            onSelect={() => {
-              if (app.state.activeTool.type !== type) {
-                trackEvent("toolbar", type, "ui");
-                app.setActiveTool({ type: type as any });
-                onToolChange?.(type);
-              }
-            }}
-          />
-        ))}
+        {options.map(
+          ({ type, icon, title, fillable, shortcut, keyBindingLabel }) => (
+            <IconButton
+              className={clsx({ fillable })}
+              key={type}
+              type="toggle"
+              icon={icon}
+              checked={currentType === type}
+              disabled={isToolButtonDisabled(app, type)}
+              title={withShortcut(capitalizeString(type), shortcut)}
+              aria-keyshortcuts={shortcut}
+              keyBindingLabel={keyBindingLabel}
+              aria-label={capitalizeString(type)}
+              data-testid={`toolbar-${type}`}
+              onSelect={() => {
+                if (app.state.activeTool.type !== type) {
+                  trackEvent("toolbar", type, "ui");
+                  app.setActiveTool({ type: type as any });
+                  onToolChange?.(type);
+                }
+              }}
+            />
+          ),
+        )}
       </Popover.Content>
     </Popover.Root>
   );
