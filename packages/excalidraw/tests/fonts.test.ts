@@ -1094,7 +1094,29 @@ describe("Fonts.runSceneRepair", () => {
   });
 });
 
+/**
+ * Fails every font fetch at once, as `toCSS` would offline.
+ *
+ * Without it `toCSS` really requests the example.com url, so the test's speed
+ * (and whether it beats the timeout) depends on the network.
+ */
+const failFontFetches = () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+};
+
 describe("custom font CSS family", () => {
+  failFontFetches();
+
   it("registers a custom family under its generated CSS name, never its id", async () => {
     // `toCSS` below can't fetch the face, and falls back to its url
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1132,6 +1154,8 @@ describe("custom font CSS family", () => {
 });
 
 describe("ExcalidrawFontFace.toCSS", () => {
+  failFontFetches();
+
   it("carries non-default descriptors into the @font-face declaration", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fontFace = new ExcalidrawFontFace(
