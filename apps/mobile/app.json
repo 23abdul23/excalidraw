@@ -2,6 +2,7 @@
   "expo": {
     "name": "Excalli Trial",
     "slug": "excalli-trial",
+    "scheme": "excalli",
     "version": "0.1.0",
     "platforms": ["android"],
     "android": {

@@ -5,7 +5,12 @@ import { getBandsBetween, getBandsToCache } from "./bands";
 
 import type { PagePosition } from "../modules/pen";
 import type { Bounds } from "./bands";
-import type { SkCanvas, SkImage, SkPath, SkSurface } from "react-native-skia";
+import type {
+  SkCanvas,
+  SkImage,
+  SkPicture,
+  SkSurface,
+} from "react-native-skia";
 
 export const PAGE_WIDTH = 1000;
 
@@ -26,11 +31,11 @@ const MAX_BANDS = 24;
 /** how much of the detail is above and below the screen, in screen heights */
 const DETAIL_MARGIN = 0.25;
 
-export type Stroke = {
-  path: SkPath;
+/** an element, ready to be drawn */
+export type PageItem = {
+  picture: SkPicture;
   bounds: Bounds;
-  color: string;
-  /** strokes with a higher one are drawn over it (compared as text) */
+  /** items with a higher one are drawn over it (compared as text) */
   index: string;
 };
 
@@ -39,12 +44,9 @@ export type Layer = { image: SkImage; bounds: Bounds };
 
 type CachedLayer = Layer & { surface: SkSurface };
 
-const inkPaint = Skia.Paint();
-inkPaint.setAntiAlias(true);
-
 const drawStrokes = (
   { surface, bounds }: CachedLayer,
-  strokes: Iterable<Stroke>,
+  strokes: Iterable<PageItem>,
   isFirst: boolean,
 ) => {
   const canvas = surface.getCanvas();
@@ -55,15 +57,14 @@ const drawStrokes = (
   if (isFirst) {
     canvas.drawColor(PAPER_COLOR);
   }
-  for (const stroke of strokes) {
-    inkPaint.setColor(Skia.Color(stroke.color));
-    canvas.drawPath(stroke.path, inkPaint);
+  for (const { picture } of strokes) {
+    canvas.drawPicture(picture);
   }
   canvas.restore();
   surface.flush();
 };
 
-const compareIndex = (a: Stroke, b: Stroke) =>
+const compareIndex = (a: PageItem, b: PageItem) =>
   a.index < b.index ? -1 : a.index > b.index ? 1 : 0;
 
 const isOverlapping = (a: Bounds, b: Bounds) =>
@@ -78,7 +79,7 @@ const isOverlapping = (a: Bounds, b: Bounds) =>
  * cache tiles per zoom level if that is disturbing.
  */
 export class PageCache {
-  private strokesByBand = new Map<number, Set<Stroke>>();
+  private strokesByBand = new Map<number, Set<PageItem>>();
   /** the highest index of any stroke so far */
   private topIndex = "";
 
@@ -109,7 +110,7 @@ export class PageCache {
     this.update();
   }
 
-  add(newStrokes: readonly Stroke[]) {
+  add(newStrokes: readonly PageItem[]) {
     const strokes = [...newStrokes].sort(compareIndex);
     if (!strokes.length) {
       return;
@@ -120,7 +121,7 @@ export class PageCache {
     if (highest > this.topIndex) {
       this.topIndex = highest;
     }
-    const changed = new Map<number, Stroke[]>();
+    const changed = new Map<number, PageItem[]>();
     for (const stroke of strokes) {
       const { top, bottom } = stroke.bounds;
       for (const band of getBandsBetween(top, bottom, BAND_HEIGHT)) {
@@ -150,7 +151,7 @@ export class PageCache {
     this.publish();
   }
 
-  remove(strokes: readonly Stroke[]) {
+  remove(strokes: readonly PageItem[]) {
     const changed = new Set<number>();
     for (const stroke of strokes) {
       const { top, bottom } = stroke.bounds;
@@ -180,7 +181,7 @@ export class PageCache {
   }
 
   private getStrokesIn(bounds: Bounds) {
-    const strokes = new Set<Stroke>();
+    const strokes = new Set<PageItem>();
     for (const band of getBandsBetween(
       bounds.top,
       bounds.bottom,

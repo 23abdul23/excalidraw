@@ -11,7 +11,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 ### Foundations
 
 - [x] F01 Scene model for all element types: every type is kept and saved as it was, shown repaired by the engine's `restoreElement` (drawn from F02 on); unknown types keep their JSON and show a notice
-- [ ] F02 Shapes drawn with the engine's rough.js outlines in Skia (rectangle, diamond, ellipse, line, arrow, arrowheads, fills, stroke styles, roundness, opacity, angle): same look as the website; adds the `excalli://demo/gallery` and `excalli://demo/blank` scenes, never saved, for the CI screenshots
+- [x] F02 Shapes drawn with the engine's rough.js outlines in Skia (rectangle, diamond, ellipse, line, arrow, arrowheads, fills, stroke styles, roundness, opacity, angle): same look as the website; adds the `excalli://demo/gallery` and `excalli://demo/blank` scenes, never saved, for the CI screenshots
 - [ ] F03 Text drawn and measured with the Excalidraw fonts: fonts converted from WOFF2 to TTF; measuring through Skia
 - [ ] F04 Images drawn from the stored files, with crop: SVG images need a parser without `DOMParser`
 - [ ] V05 Dark theme: follows the system theme; canvas colours inverted as on the website

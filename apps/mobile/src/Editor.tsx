@@ -8,15 +8,15 @@ import Animated, {
 import { Canvas, createPicture, Picture } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
-import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
+import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 import { PenView } from "../modules/pen";
 
 import { reportError } from "./errors";
+import { canDraw, toPageItem } from "./render/drawElement";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
 import { BAND_HEIGHT, drawPage, PAGE_WIDTH, PageCache } from "./pageCache";
-import { getStrokePath } from "./strokePath";
 import { setPenDown } from "./penActivity";
 import {
   DEFAULT_PEN,
@@ -29,7 +29,7 @@ import { Toolbar } from "./Toolbar";
 
 import type { PagePosition, PenStroke, PenViewRef } from "../modules/pen";
 import type { SaveStatus } from "./noteEditor";
-import type { Layer, Stroke } from "./pageCache";
+import type { Layer, PageItem } from "./pageCache";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
 
@@ -40,19 +40,13 @@ const WARNINGS: Partial<Record<SaveStatus, string>> = {
   outvoted: "Not all changes were saved. Please restart the app.",
 };
 
-const toStroke = (element: ExcalidrawFreeDrawElement): Stroke => {
-  const path = getStrokePath(element);
-  const { x, y, width, height } = path.getBounds();
-  return {
-    path,
-    bounds: { left: x, top: y, right: x + width, bottom: y + height },
-    color: element.strokeColor,
-    index: element.index ?? "",
-  };
-};
-
-/** The page of a note. Its strokes are drawn by their ids. */
-export const Editor = ({ note }: { note: NoteSession }) => {
+/** The page of a note, or of a scene that is never saved. Its elements are
+ * drawn by their ids. */
+export const Editor = ({
+  note,
+}: {
+  note: Pick<NoteSession, "elements" | "save">;
+}) => {
   const penRef = useRef<PenViewRef>(null);
   const [tool, setTool] = useState<Tool>({ ...DEFAULT_PEN, isEraser: false });
   const [isTesting, setIsTesting] = useState(false);
@@ -76,10 +70,12 @@ export const Editor = ({ note }: { note: NoteSession }) => {
     () => (newPosition: PagePosition) => cache.setPosition(newPosition),
   );
 
-  /** what is on the page */
-  const strokes = useRef(new Map<string, Stroke>());
+  /** what is on the page, and the version of the element it shows */
+  const shown = useRef(
+    new Map<string, { item: PageItem; element: NonDeletedExcalidrawElement }>(),
+  );
   /** strokes of the test panel, which are never saved */
-  const generated = useRef<Stroke[]>([]);
+  const generated = useRef<PageItem[]>([]);
   const received = useRef({ strokes: 0, points: 0 });
 
   // an empty screen follows the content; in steps, as a change costs a redraw
@@ -90,7 +86,7 @@ export const Editor = ({ note }: { note: NoteSession }) => {
     cache.setView({ ...size, pageHeight });
   }, [cache, size, pageHeight]);
 
-  const show = (added: Stroke[]) => {
+  const show = (added: PageItem[]) => {
     cache.add(added);
     const bottom = Math.max(...added.map(({ bounds }) => bounds.bottom));
     setContentBottom((prev) => Math.max(prev, bottom));
@@ -100,18 +96,22 @@ export const Editor = ({ note }: { note: NoteSession }) => {
 
   /** Makes the page show these elements as they are now. */
   const update = (ids: string[]) => {
-    const added: Stroke[] = [];
-    const removed: Stroke[] = [];
+    const added: PageItem[] = [];
+    const removed: PageItem[] = [];
     for (const id of ids) {
-      const element = editor.getStroke(id);
-      const shown = strokes.current.get(id);
-      if (element && !shown) {
-        const stroke = toStroke(element);
-        strokes.current.set(id, stroke);
-        added.push(stroke);
-      } else if (!element && shown) {
-        strokes.current.delete(id);
-        removed.push(shown);
+      const element = editor.getElement(id);
+      const old = shown.current.get(id);
+      if (old?.element === element) {
+        continue;
+      }
+      if (old) {
+        shown.current.delete(id);
+        removed.push(old.item);
+      }
+      if (element && canDraw(element)) {
+        const item = toPageItem(element, editor.getElementsMap());
+        shown.current.set(id, { item, element });
+        added.push(item);
       }
     }
     if (removed.length) {
@@ -163,7 +163,12 @@ export const Editor = ({ note }: { note: NoteSession }) => {
       }
       const added = newStrokes
         .splice(0, 20)
-        .map((points) => toStroke(strokeToElement(points, false)));
+        .map((points) =>
+          toPageItem(
+            strokeToElement(points, false) as NonDeletedExcalidrawElement,
+            new Map(),
+          ),
+        );
       generated.current.push(...added);
       show(added);
       setTimeout(showNext, 0);
@@ -258,7 +263,7 @@ export const Editor = ({ note }: { note: NoteSession }) => {
             penRef={penRef}
             getReceived={() => ({
               ...received.current,
-              onPage: strokes.current.size + generated.current.length,
+              onPage: shown.current.size + generated.current.length,
             })}
             hasPressure={hasPressure}
             onTogglePressure={() => setHasPressure(!hasPressure)}

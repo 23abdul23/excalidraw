@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { drawPage, PAGE_WIDTH, PageCache } from "./pageCache";
-import { getStrokePath } from "./strokePath";
-import { strokeToElement } from "./strokes";
+import { toPageItem } from "./render/drawElement";
+import { DEFAULT_PEN, strokeToElement } from "./strokes";
 
 import type { PagePosition } from "../modules/pen";
-import type { Layer, Stroke } from "./pageCache";
+import type { Layer, PageItem } from "./pageCache";
+import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 import type { SkImage, SkSurface } from "react-native-skia";
 
 const { surfaces } = vi.hoisted(() => ({ surfaces: [] as SkSurface[] }));
@@ -42,17 +43,14 @@ const makeStroke = (
   points: [x: number, y: number][],
   color = "#1e1e1e",
   index = "a0",
-): Stroke => {
+): PageItem => {
   const element = strokeToElement(
     points.flatMap(([x, y]) => [x, y, 0.5]),
     false,
+    { ...DEFAULT_PEN, color },
   );
-  const path = getStrokePath(element);
-  const { x, y, width, height } = path.getBounds();
   return {
-    path,
-    bounds: { left: x, top: y, right: x + width, bottom: y + height },
-    color,
+    ...toPageItem(element as NonDeletedExcalidrawElement, new Map()),
     index,
   };
 };
@@ -102,19 +100,14 @@ const render = (position: PagePosition) =>
 
 /** the same, with the strokes drawn directly */
 const renderDirectly = (
-  strokes: Stroke[],
+  strokes: PageItem[],
   { x, y, scale }: Omit<PagePosition, "isMoving">,
 ) =>
   readPixels((canvas) => {
-    const paint = Skia.Paint();
-    paint.setAntiAlias(true);
     canvas.drawColor(Skia.Color("white"));
     canvas.translate(x, y);
     canvas.scale(scale, scale);
-    strokes.forEach(({ path, color }) => {
-      paint.setColor(Skia.Color(color));
-      canvas.drawPath(path, paint);
-    });
+    strokes.forEach(({ picture }) => canvas.drawPicture(picture));
   });
 
 /** how many pixels differ by more than the rounding of a stroke's edge */

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
+import { getDemoName, openDemo } from "./demo";
 import { Editor } from "./Editor";
 import { logError } from "./errors";
 import { PAGE_WIDTH } from "./pageCache";
@@ -17,16 +18,43 @@ const load = async () =>
     width: PAGE_WIDTH,
   });
 
+type Demo = { scene: ReturnType<typeof openDemo>; key: number };
+
 export const App = () => {
   const [note, setNote] = useState<NoteSession | null>(null);
+  const [demo, setDemo] = useState<Demo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const open = () => {
     setError(null);
     load().then(setNote, (reason) => setError(logError(reason)));
   };
-  useEffect(open, []);
 
+  // a link to a demo shows it instead of the notes, which stay untouched
+  useEffect(() => {
+    const showDemo = (url?: string | null) => {
+      const name = getDemoName(url);
+      if (name) {
+        setDemo({ scene: openDemo(name), key: Date.now() });
+      }
+      return name;
+    };
+    Linking.getInitialURL().then(
+      (url) => showDemo(url) || open(),
+      (reason) => {
+        logError(reason);
+        open();
+      },
+    );
+    const subscription = Linking.addEventListener("url", ({ url }) =>
+      showDemo(url),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  if (demo) {
+    return <Editor key={demo.key} note={demo.scene} />;
+  }
   // nothing to write on until what's written can be saved
   if (note) {
     return <Editor note={note} />;

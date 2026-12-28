@@ -111,12 +111,17 @@ export class NoteEditor {
     if (shown === undefined) {
       shown = restoreElement(
         element,
-        this.elements as unknown as ElementsMap,
+        this.getElementsMap(),
         null,
       ) as NonDeletedExcalidrawElement | null;
       this.shown.set(element, shown);
     }
     return shown;
+  }
+
+  /** for the engine's functions that look up other elements */
+  getElementsMap() {
+    return this.elements as unknown as ElementsMap;
   }
 
   /** The stroke, unless it's deleted. */
