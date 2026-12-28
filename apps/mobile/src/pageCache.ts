@@ -2,7 +2,6 @@ import { PixelRatio } from "react-native";
 import { ClipOp, FilterMode, MipmapMode, Skia } from "react-native-skia";
 
 import { getBandsBetween, getBandsToCache } from "./bands";
-import { INK_COLOR } from "./strokes";
 
 import type { PagePosition } from "../modules/pen";
 import type { Bounds } from "./bands";
@@ -27,7 +26,13 @@ const MAX_BANDS = 24;
 /** how much of the detail is above and below the screen, in screen heights */
 const DETAIL_MARGIN = 0.25;
 
-export type Stroke = { path: SkPath; bounds: Bounds };
+export type Stroke = {
+  path: SkPath;
+  bounds: Bounds;
+  color: string;
+  /** strokes with a higher one are drawn over it (compared as text) */
+  index: string;
+};
 
 /** an image, and where it goes on the page */
 export type Layer = { image: SkImage; bounds: Bounds };
@@ -36,7 +41,6 @@ type CachedLayer = Layer & { surface: SkSurface };
 
 const inkPaint = Skia.Paint();
 inkPaint.setAntiAlias(true);
-inkPaint.setColor(Skia.Color(INK_COLOR));
 
 const drawStrokes = (
   { surface, bounds }: CachedLayer,
@@ -52,11 +56,15 @@ const drawStrokes = (
     canvas.drawColor(PAPER_COLOR);
   }
   for (const stroke of strokes) {
+    inkPaint.setColor(Skia.Color(stroke.color));
     canvas.drawPath(stroke.path, inkPaint);
   }
   canvas.restore();
   surface.flush();
 };
+
+const compareIndex = (a: Stroke, b: Stroke) =>
+  a.index < b.index ? -1 : a.index > b.index ? 1 : 0;
 
 const isOverlapping = (a: Bounds, b: Bounds) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -71,6 +79,8 @@ const isOverlapping = (a: Bounds, b: Bounds) =>
  */
 export class PageCache {
   private strokesByBand = new Map<number, Set<Stroke>>();
+  /** the highest index of any stroke so far */
+  private topIndex = "";
 
   private bands = new Map<number, CachedLayer>();
   private freeSurfaces: SkSurface[] = [];
@@ -99,7 +109,17 @@ export class PageCache {
     this.update();
   }
 
-  add(strokes: readonly Stroke[]) {
+  add(newStrokes: readonly Stroke[]) {
+    const strokes = [...newStrokes].sort(compareIndex);
+    if (!strokes.length) {
+      return;
+    }
+    // or it goes below others, as when erasing is undone
+    const isOnTop = strokes[0].index >= this.topIndex;
+    const highest = strokes[strokes.length - 1].index;
+    if (highest > this.topIndex) {
+      this.topIndex = highest;
+    }
     const changed = new Map<number, Stroke[]>();
     for (const stroke of strokes) {
       const { top, bottom } = stroke.bounds;
@@ -108,6 +128,10 @@ export class PageCache {
         this.strokesByBand.set(band, inBand.add(stroke));
         changed.set(band, [...(changed.get(band) ?? []), stroke]);
       }
+    }
+    if (!isOnTop) {
+      this.redraw(changed.keys());
+      return;
     }
     for (const [band, added] of changed) {
       const layer = this.bands.get(band);
@@ -135,16 +159,24 @@ export class PageCache {
         changed.add(band);
       }
     }
-    for (const band of changed) {
+    this.redraw(changed);
+  }
+
+  private redraw(bands: Iterable<number>) {
+    for (const band of bands) {
       const layer = this.bands.get(band);
       if (layer) {
-        drawStrokes(layer, this.strokesByBand.get(band) ?? [], true);
+        drawStrokes(layer, this.getStrokesOf(band), true);
       }
     }
     if (this.detail) {
       drawStrokes(this.detail, this.getStrokesIn(this.detail.bounds), true);
     }
     this.publish();
+  }
+
+  private getStrokesOf(band: number) {
+    return [...(this.strokesByBand.get(band) ?? [])].sort(compareIndex);
   }
 
   private getStrokesIn(bounds: Bounds) {
@@ -160,7 +192,7 @@ export class PageCache {
         }
       }
     }
-    return strokes;
+    return [...strokes].sort(compareIndex);
   }
 
   private publish() {
@@ -228,7 +260,7 @@ export class PageCache {
         bottom: (band + 1) * BAND_HEIGHT,
       },
     };
-    drawStrokes(layer, this.strokesByBand.get(band) ?? [], true);
+    drawStrokes(layer, this.getStrokesOf(band), true);
     this.bands.set(band, layer);
     this.publish();
   }

@@ -1,0 +1,315 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { OrderedExcalidrawElement } from "@excalidraw/element/types";
+
+import { NoteEditor } from "./noteEditor";
+import { openLastNote } from "./storage/lastNote";
+import { openNotes } from "./storage/notes";
+import { openTestDatabase } from "./storage/testDatabase";
+import { strokeToElement } from "./strokes";
+
+import type { SaveStatus } from "./noteEditor";
+import type { Notes } from "./storage/notes";
+
+const PAGE = { x: 0, y: 0, width: 1000 };
+
+let folder: string;
+let sqlite: ReturnType<typeof openTestDatabase>["sqlite"];
+let notes: Notes;
+let editor: NoteEditor;
+let noteId: string;
+/** makes writes to the database fail */
+let isBroken: boolean;
+let statuses: SaveStatus[];
+
+/** as after a start of the app */
+const open = async () => {
+  const database = openTestDatabase(path.join(folder, "notes.db"));
+  sqlite = database.sqlite;
+  const { runAsync } = database.db;
+  database.db.runAsync = (async (...args: Parameters<typeof runAsync>) => {
+    const result = await runAsync(...args);
+    if (isBroken) {
+      throw new Error("disk full");
+    }
+    return result;
+  }) as typeof runAsync;
+  notes = await openNotes(database.db);
+  statuses = [];
+  const session = await openLastNote(notes, PAGE);
+  editor = new NoteEditor(session, () => statuses.push(editor.status));
+  [{ id: noteId }] = await notes.listNotes();
+};
+
+const restart = async () => {
+  await whenSaved();
+  const before = getShown();
+  sqlite.close();
+  await open();
+  // what was shown is what is there again
+  expect(getShown()).toEqual(before);
+};
+
+beforeEach(async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  folder = mkdtempSync(path.join(tmpdir(), "editor-"));
+  isBroken = false;
+  await open();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  sqlite.close();
+  rmSync(folder, { recursive: true });
+});
+
+const whenSaved = () =>
+  vi.waitFor(() => expect(editor.status).toBe("saved"), 5000);
+
+/** the strokes on the page, bottom to top; each is at its own height */
+const getShown = () =>
+  editor
+    .getIds()
+    .flatMap((id) => editor.getStroke(id) ?? [])
+    .map((stroke) => stroke.y);
+
+const getRows = () =>
+  sqlite
+    .prepare("SELECT data FROM elements WHERE noteId = ?")
+    .all(noteId)
+    .map((row) =>
+      JSON.parse((row as { data: string }).data),
+    ) as OrderedExcalidrawElement[];
+
+const write = (y: number) =>
+  editor.add(strokeToElement([100, y, 0.5, 200, y, 0.5], false));
+
+const erase = (...ys: number[]) =>
+  editor.erase(ys.flatMap((y) => [150, y, 0.5]));
+
+describe("NoteEditor", () => {
+  it("shows the same strokes after a restart, in the same order", async () => {
+    write(300);
+    write(100);
+    await write(200);
+    expect(getShown()).toEqual([300, 100, 200]);
+    await restart();
+    expect(getShown()).toEqual([300, 100, 200]);
+    // new ones go above those that were there
+    write(50);
+    await restart();
+    expect(getShown()).toEqual([300, 100, 200, 50]);
+    const indices = editor
+      .getIds()
+      .map((id) => editor.getStroke(id)!.index as string);
+    expect(new Set(indices).size).toBe(4);
+    expect(await notes.listNotes()).toHaveLength(1);
+  });
+
+  it("undoes and redoes writing and erasing, always with newer versions", async () => {
+    write(100);
+    write(200);
+    write(300);
+    erase(100, 200);
+    expect(getShown()).toEqual([300]);
+
+    const versions: number[][] = [];
+    const check = async (shown: number[]) => {
+      expect(getShown()).toEqual(shown);
+      await whenSaved();
+      const rows = getRows();
+      expect(
+        rows
+          .filter(({ isDeleted }) => !isDeleted)
+          .map(({ y }) => y)
+          .sort(),
+      ).toEqual(shown);
+      versions.push(rows.map(({ version }) => version));
+    };
+    await check([300]);
+    editor.undo();
+    await check([100, 200, 300]);
+    editor.undo();
+    await check([100, 200]);
+    editor.redo();
+    await check([100, 200, 300]);
+    editor.redo();
+    await check([300]);
+    expect(editor.canRedo).toBe(false);
+    versions
+      .slice(1)
+      .forEach((later, i) =>
+        later.forEach((version, row) =>
+          expect(version).toBeGreaterThanOrEqual(versions[i][row]),
+        ),
+      );
+    await restart();
+    expect(getShown()).toEqual([300]);
+  });
+
+  it("has nothing to undo after a restart, or to redo after a change", async () => {
+    write(100);
+    write(200);
+    erase(100);
+    editor.undo();
+    editor.undo();
+    expect(editor.canRedo).toBe(true);
+    write(300);
+    expect(editor.canRedo).toBe(false);
+    editor.redo();
+    expect(getShown()).toEqual([100, 300]);
+    await restart();
+    expect(editor.canUndo).toBe(false);
+    editor.undo();
+    editor.redo();
+    expect(getShown()).toEqual([100, 300]);
+    // nor does undoing something new bring back what was deleted before
+    erase(100);
+    editor.undo();
+    await restart();
+    expect(getShown()).toEqual([100, 300]);
+  });
+
+  it("adds no step for an eraser that touches nothing", () => {
+    erase(500);
+    expect(editor.canUndo).toBe(false);
+    expect(editor.status).toBe("saved");
+  });
+
+  it("can erase and undo while a save is pending", async () => {
+    write(100);
+    write(200);
+    erase(100);
+    expect(editor.status).toBe("saving");
+    await restart();
+    expect(getShown()).toEqual([200]);
+    expect(getRows()).toHaveLength(2);
+
+    write(300);
+    // (the write is on its way now)
+    await new Promise(setImmediate);
+    erase(200, 300);
+    editor.undo();
+    editor.undo();
+    await restart();
+    expect(getShown()).toEqual([200]);
+  });
+
+  it("says saved only when everything is", async () => {
+    write(100);
+    write(200);
+    expect(statuses).toEqual(["saving", "saving"]);
+    await whenSaved();
+    expect(getRows()).toHaveLength(2);
+    expect(statuses).toEqual(["saving", "saving", "saved"]);
+  });
+
+  it("keeps strokes and a warning until a failed write works", async () => {
+    await write(100);
+    isBroken = true;
+    statuses = [];
+    await write(200); // (resolves, so that the pen's copy goes away)
+    expect(editor.status).toBe("failed");
+    // the warning stays while it tries again
+    await write(300);
+    erase(100);
+    expect(statuses).not.toContain("saved");
+    expect(statuses.slice(1)).not.toContain("saving");
+    expect(getShown()).toEqual([200, 300]);
+    expect(getRows().map(({ y }) => y)).toEqual([100]);
+
+    // all three writes have failed, so that only trying again can help
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledTimes(3));
+    isBroken = false;
+    await whenSaved();
+    await restart();
+    expect(getShown()).toEqual([200, 300]);
+  });
+
+  it("says saved after repeating a write that had worked after all", async () => {
+    const { save } = await notes.openNote(noteId);
+    let isUncertain = true;
+    const session = {
+      elements: [],
+      save: async (...args: Parameters<typeof save>) => {
+        const outvoted = await save(...args);
+        if (isUncertain) {
+          isUncertain = false;
+          throw new Error("no answer");
+        }
+        return outvoted;
+      },
+    };
+    editor = new NoteEditor(session, () => statuses.push(editor.status));
+    await write(100);
+    expect(getRows()).toHaveLength(1);
+    expect(editor.status).toBe("failed");
+    await whenSaved();
+    expect(statuses).not.toContain("outvoted");
+    expect(getRows()).toHaveLength(1);
+  });
+
+  it("saves a stroke that can't be drawn", async () => {
+    const { save } = await notes.openNote(noteId);
+    let hasFailed = false;
+    editor = new NoteEditor({ elements: [], save }, () => {
+      if (!hasFailed) {
+        hasFailed = true;
+        throw new Error("no memory");
+      }
+    });
+    expect(() => write(100)).toThrow("no memory");
+    await whenSaved();
+    expect(getRows()).toHaveLength(1);
+  });
+
+  it("warns if the note has a newer version of a stroke", async () => {
+    await write(100);
+    const [row] = getRows();
+    const { save } = await notes.openNote(noteId);
+    await save([{ ...row, version: 9 }]);
+    erase(100);
+    await vi.waitFor(() => expect(editor.status).toBe("outvoted"));
+    await write(200);
+    expect(editor.status).toBe("outvoted");
+    expect(getRows()).toHaveLength(2);
+  });
+});
+
+describe("openLastNote", () => {
+  it("opens none that was binned while the clock was wrong", async () => {
+    await write(100);
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    try {
+      await notes.moveToBin(noteId);
+      expect(await notes.listNotes()).toMatchObject([{ deletedAt: 0 }]);
+      expect((await openLastNote(notes, PAGE)).elements).toEqual([]);
+      expect(await notes.listNotes()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens the note that was changed last, but none in the bin", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.advanceTimersByTime(1000);
+      const second = await notes.createNote("Second", PAGE);
+      expect((await openLastNote(notes, PAGE)).title).toBe("Second");
+      vi.advanceTimersByTime(1000);
+      await write(100);
+      expect((await openLastNote(notes, PAGE)).title).toBe("");
+      await notes.moveToBin(noteId);
+      expect((await openLastNote(notes, PAGE)).title).toBe("Second");
+      await notes.moveToBin(second);
+      expect((await openLastNote(notes, PAGE)).elements).toEqual([]);
+      expect(await notes.listNotes()).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

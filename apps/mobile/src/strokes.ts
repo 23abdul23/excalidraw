@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ELEMENT_STROKE_PICKS,
   DEFAULT_STROKE_STREAMLINE_PRECISE,
   FREEDRAW_STROKE_WIDTH,
 } from "@excalidraw/common";
@@ -6,6 +7,7 @@ import { newFreeDrawElement } from "@excalidraw/element";
 import {
   distanceToLineSegment,
   lineSegment,
+  lineSegmentsDistance,
   pointDistance,
   pointFrom,
 } from "@excalidraw/math";
@@ -13,14 +15,33 @@ import {
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
 import type { LocalPoint } from "@excalidraw/math";
 
-export const INK_COLOR = "#1e1e1e";
+const [black, red, green, blue, yellow] = DEFAULT_ELEMENT_STROKE_PICKS;
 
-/** the website's default for the pen */
-const STROKE_WIDTH = FREEDRAW_STROKE_WIDTH.medium;
+export const PEN_COLORS = [
+  { name: "Black", color: black },
+  { name: "Red", color: red },
+  { name: "Green", color: green },
+  { name: "Blue", color: blue },
+  { name: "Yellow", color: yellow },
+];
+
+export const PEN_WIDTHS = [
+  { name: "Thin line", width: FREEDRAW_STROKE_WIDTH.thin },
+  { name: "Medium line", width: FREEDRAW_STROKE_WIDTH.medium },
+  { name: "Bold line", width: FREEDRAW_STROKE_WIDTH.bold },
+];
+
+export type Pen = { color: string; width: number };
+
+/** the website's defaults */
+export const DEFAULT_PEN: Pen = {
+  color: black,
+  width: FREEDRAW_STROKE_WIDTH.medium,
+};
 
 /** width of the live ink that comes closest to what the engine draws */
-export const getBrushWidth = (hasPressure: boolean) =>
-  STROKE_WIDTH * (hasPressure ? 6 : 2.8);
+export const getBrushWidth = (width: number, hasPressure: boolean) =>
+  width * (hasPressure ? 6 : 2.8);
 
 /** how far a stroke may move by leaving out points, in page units */
 const MAX_SHIFT = 0.05;
@@ -92,6 +113,7 @@ const round = (value: number, digits: number) => Number(value.toFixed(digits));
 export const strokeToElement = (
   penPoints: readonly number[],
   hasPressure: boolean,
+  { color, width }: Pen = DEFAULT_PEN,
 ): ExcalidrawFreeDrawElement => {
   const stroke = thinStroke(penPoints);
   const x = round(stroke[0], 2);
@@ -120,8 +142,8 @@ export const strokeToElement = (
     y,
     width: Math.max(...xs) - Math.min(...xs),
     height: Math.max(...ys) - Math.min(...ys),
-    strokeColor: INK_COLOR,
-    strokeWidth: STROKE_WIDTH,
+    strokeColor: color,
+    strokeWidth: width,
     simulatePressure: false,
     strokeOptions: {
       variability: hasPressure ? "variable" : "constant",
@@ -132,22 +154,59 @@ export const strokeToElement = (
   });
 };
 
-/** Whether the eraser's points (x, y and pressure of each) touch a stroke. */
-export const isErased = (
-  element: ExcalidrawFreeDrawElement,
-  eraser: readonly number[],
+export const ERASER_WIDTH = 16;
+
+const getSegments = (points: LocalPoint[]) =>
+  // (a dot has only one point)
+  (points.length > 1 ? points.slice(1) : points).map((point, i) =>
+    lineSegment(points[i], point),
+  );
+
+const getPointBounds = (points: readonly LocalPoint[]) => {
+  const xs = points.map((point) => point[0]);
+  const ys = points.map((point) => point[1]);
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    right: Math.max(...xs),
+    bottom: Math.max(...ys),
+  };
+};
+
+/** The strokes that the eraser's points (x, y and pressure of each) touch. */
+export const getErasedStrokes = (
+  strokes: readonly ExcalidrawFreeDrawElement[],
+  eraserPoints: readonly number[],
 ) => {
-  const RADIUS = 8;
-  return element.points.some(([x, y]) => {
-    for (let i = 0; i < eraser.length; i += 3) {
-      const distance = Math.hypot(
-        element.x + x - eraser[i],
-        element.y + y - eraser[i + 1],
-      );
-      if (distance < RADIUS) {
-        return true;
-      }
-    }
-    return false;
+  const thin = thinStroke(eraserPoints);
+  const eraser: LocalPoint[] = [];
+  for (let i = 0; i < thin.length; i += 3) {
+    eraser.push(pointFrom<LocalPoint>(thin[i], thin[i + 1]));
+  }
+  const eraserSegments = getSegments(eraser).map((segment) => ({
+    segment,
+    bounds: getPointBounds(segment),
+  }));
+
+  return strokes.filter((stroke) => {
+    const reach = (ERASER_WIDTH + getBrushWidth(stroke.strokeWidth, false)) / 2;
+    const points = stroke.points.map(([x, y]) =>
+      pointFrom<LocalPoint>(stroke.x + x, stroke.y + y),
+    );
+    const { left, top, right, bottom } = getPointBounds(points);
+    // the exact check is slow
+    const near = eraserSegments.filter(
+      ({ bounds }) =>
+        left - reach < bounds.right &&
+        right + reach > bounds.left &&
+        top - reach < bounds.bottom &&
+        bottom + reach > bounds.top,
+    );
+    return (
+      near.length > 0 &&
+      getSegments(points).some((line) =>
+        near.some(({ segment }) => lineSegmentsDistance(line, segment) < reach),
+      )
+    );
   });
 };

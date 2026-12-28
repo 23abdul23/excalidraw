@@ -38,7 +38,11 @@ const { Skia } = await import("react-native-skia");
 
 const VIEW = { width: 600, height: 400, pageHeight: 20000 };
 
-const makeStroke = (points: [x: number, y: number][]): Stroke => {
+const makeStroke = (
+  points: [x: number, y: number][],
+  color = "#1e1e1e",
+  index = "a0",
+): Stroke => {
   const element = strokeToElement(
     points.flatMap(([x, y]) => [x, y, 0.5]),
     false,
@@ -48,6 +52,8 @@ const makeStroke = (points: [x: number, y: number][]): Stroke => {
   return {
     path,
     bounds: { left: x, top: y, right: x + width, bottom: y + height },
+    color,
+    index,
   };
 };
 
@@ -102,11 +108,13 @@ const renderDirectly = (
   readPixels((canvas) => {
     const paint = Skia.Paint();
     paint.setAntiAlias(true);
-    paint.setColor(Skia.Color("#1e1e1e"));
     canvas.drawColor(Skia.Color("white"));
     canvas.translate(x, y);
     canvas.scale(scale, scale);
-    strokes.forEach(({ path }) => canvas.drawPath(path, paint));
+    strokes.forEach(({ path, color }) => {
+      paint.setColor(Skia.Color(color));
+      canvas.drawPath(path, paint);
+    });
   });
 
 /** how many pixels differ by more than the rounding of a stroke's edge */
@@ -173,6 +181,24 @@ describe("PageCache", () => {
       await getDifference(render(position), renderDirectly([line], position)),
     ).toBe(0);
   });
+
+  it.each([1, 2])(
+    "puts a stroke back below those that were over it, at zoom %i",
+    async (scale) => {
+      const below = makeStroke([[300, 150], [300, 350]], "#e03131", "a1"); // prettier-ignore
+      const above = makeStroke([[200, 250], [400, 250]], "#1971c2", "a2"); // prettier-ignore
+      cache.add([above, below]);
+      const position = goTo({ x: -100, y: -100, scale });
+      const expected = renderDirectly([below, above], position);
+      expect(await getDifference(render(position), expected)).toBe(0);
+      cache.remove([below]);
+      cache.add([below]);
+      expect(await getDifference(render(position), expected)).toBe(0);
+      expect(
+        await getDifference(expected, renderDirectly([above, below], position)),
+      ).toBeGreaterThan(20);
+    },
+  );
 
   it("is sharp when zoomed in, also for new and removed strokes", async () => {
     cache.add([wave]);

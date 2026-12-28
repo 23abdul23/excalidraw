@@ -1,0 +1,176 @@
+import { arrayToMap } from "@excalidraw/common";
+import { newElementWith, syncMovedIndices } from "@excalidraw/element";
+
+import type {
+  ExcalidrawFreeDrawElement,
+  OrderedExcalidrawElement,
+} from "@excalidraw/element/types";
+
+import { logError } from "./errors";
+import { getErasedStrokes } from "./strokes";
+
+import type { NoteSession } from "./storage/notes";
+
+/**
+ * - `failed`: the last write failed, and is tried again until it works
+ * - `outvoted`: the note has a newer version of something that was changed here
+ */
+export type SaveStatus = "saved" | "saving" | "failed" | "outvoted";
+
+/** the strokes that a step of the history has added, or erased */
+type Step = { ids: string[]; isErased: boolean };
+
+const RETRY_DELAY = 2000;
+
+/** The elements of the open note: changes them, saves them, and undoes that. */
+export class NoteEditor {
+  status: SaveStatus = "saved";
+
+  /** also those deleted since the note was opened, to bring them back */
+  private elements: Map<string, OrderedExcalidrawElement>;
+  private top: OrderedExcalidrawElement | undefined;
+
+  private undoSteps: Step[] = [];
+  private redoSteps: Step[] = [];
+
+  /** the latest version of what isn't in the database yet */
+  private unsaved = new Map<string, OrderedExcalidrawElement>();
+  private writing: Promise<void> | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private save: NoteSession["save"];
+
+  constructor(
+    { elements, save }: Pick<NoteSession, "elements" | "save">,
+    /** called with the ids of changed elements; none if only the rest changed */
+    private onChange: (ids: string[]) => void,
+  ) {
+    const ordered = elements as unknown as OrderedExcalidrawElement[];
+    this.elements = new Map(ordered.map((element) => [element.id, element]));
+    this.top = ordered[ordered.length - 1];
+    this.save = save;
+  }
+
+  get canUndo() {
+    return this.undoSteps.length > 0;
+  }
+
+  get canRedo() {
+    return this.redoSteps.length > 0;
+  }
+
+  /** bottom to top, for the first drawing */
+  getIds() {
+    return [...this.elements.keys()];
+  }
+
+  /** The stroke, unless it's deleted, or something that can't be drawn yet. */
+  getStroke(id: string) {
+    const element = this.elements.get(id);
+    return element?.type === "freedraw" && !element.isDeleted ? element : null;
+  }
+
+  /** Resolves once the stroke is saved, or its first write has failed. */
+  add(stroke: ExcalidrawFreeDrawElement) {
+    const element = { ...stroke };
+    syncMovedIndices(
+      this.top ? [this.top, element] : [element],
+      arrayToMap([element]),
+    );
+    this.top = element as OrderedExcalidrawElement;
+    this.addStep({ ids: [element.id], isErased: false });
+    return this.change([this.top]);
+  }
+
+  /** Deletes the strokes that the eraser's points (x, y, pressure) touch. */
+  erase(eraser: readonly number[]) {
+    const strokes = this.getIds().flatMap((id) => this.getStroke(id) ?? []);
+    const ids = getErasedStrokes(strokes, eraser).map(({ id }) => id);
+    if (ids.length) {
+      this.addStep({ ids, isErased: true });
+      this.setDeleted(ids, true);
+    }
+  }
+
+  undo() {
+    const step = this.undoSteps.pop();
+    if (step) {
+      this.redoSteps.push(step);
+      this.setDeleted(step.ids, !step.isErased);
+    }
+  }
+
+  redo() {
+    const step = this.redoSteps.pop();
+    if (step) {
+      this.undoSteps.push(step);
+      this.setDeleted(step.ids, step.isErased);
+    }
+  }
+
+  private addStep(step: Step) {
+    this.undoSteps.push(step);
+    this.redoSteps = [];
+  }
+
+  /** always makes a newer version, also to undo: the older one would lose */
+  private setDeleted(ids: string[], isDeleted: boolean) {
+    this.change(
+      ids.map((id) => newElementWith(this.elements.get(id)!, { isDeleted })),
+    );
+  }
+
+  private change(changed: OrderedExcalidrawElement[]) {
+    for (const element of changed) {
+      this.elements.set(element.id, element);
+      this.unsaved.set(element.id, element);
+    }
+    // a warning stays until the write has worked
+    if (this.status === "saved") {
+      this.status = "saving";
+    }
+    // first, so that an error while drawing can't keep it from being saved
+    const writing = this.write();
+    this.onChange(changed.map(({ id }) => id));
+    return writing;
+  }
+
+  /** Writes what is unsaved, one save at a time. */
+  private write() {
+    clearTimeout(this.timer);
+    this.writing ??= this.writeAll();
+    return this.writing;
+  }
+
+  private async writeAll() {
+    while (this.unsaved.size) {
+      // everything at once, so that no change is saved in part
+      const batch = [...this.unsaved.values()];
+      let outvoted: string[];
+      try {
+        outvoted = await this.save(batch);
+      } catch (error) {
+        logError(error);
+        this.timer = setTimeout(() => this.write(), RETRY_DELAY);
+        this.finishWriting(this.status === "outvoted" ? "outvoted" : "failed");
+        return;
+      }
+      for (const element of batch) {
+        // (it can have changed again meanwhile)
+        if (this.unsaved.get(element.id) === element) {
+          this.unsaved.delete(element.id);
+        }
+      }
+      if (outvoted.length) {
+        logError(`Newer versions are stored of ${outvoted}`);
+        this.status = "outvoted";
+      }
+    }
+    this.finishWriting(this.status === "outvoted" ? "outvoted" : "saved");
+  }
+
+  private finishWriting(status: SaveStatus) {
+    this.writing = null;
+    this.status = status;
+    this.onChange([]);
+  }
+}

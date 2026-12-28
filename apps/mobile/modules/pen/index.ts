@@ -7,7 +7,7 @@ export type PenStroke = {
   id: number;
   /** x, y and pressure of each point, in page coordinates */
   points: number[];
-  /** made with the eraser end of the pen */
+  /** made with the eraser, or the eraser end of the pen */
   erase: boolean;
 };
 
@@ -41,9 +41,15 @@ export const PenView = requireNativeView<
     ref?: Ref<PenViewRef>;
     brushWidth: number;
     pressurePen: boolean;
+    /** #rrggbb */
+    inkColor: string;
+    eraser: boolean;
+    eraserWidth: number;
     pageWidth: number;
     pageHeight: number;
     onStroke: (event: NativeSyntheticEvent<PenStroke>) => void;
+    /** when the pen comes down or lifts */
+    onPenChange: (event: NativeSyntheticEvent<{ isDown: boolean }>) => void;
     /** only for a worklet: it's sent for every frame of a movement */
     onViewChange?: (event: PagePosition) => void;
   }

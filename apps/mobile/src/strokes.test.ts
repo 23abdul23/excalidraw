@@ -9,9 +9,10 @@ import { describe, expect, it } from "vitest";
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
 import type { LocalPoint } from "@excalidraw/math";
 
+import { generateStrokes } from "./generatedPage";
 import {
   getBrushWidth,
-  isErased,
+  getErasedStrokes,
   strokeToElement,
   thinStroke,
 } from "./strokes";
@@ -24,6 +25,14 @@ const getOutlineHeight = (element: ExcalidrawFreeDrawElement) => {
 };
 
 describe("strokeToElement", () => {
+  it("has the color and width of the pen", () => {
+    const pen = { color: "#e03131", width: 2 };
+    expect(strokeToElement(line.flat(), false, pen)).toMatchObject({
+      strokeColor: "#e03131",
+      strokeWidth: 2,
+    });
+  });
+
   it("keeps the points and their pressure, relative to the first", () => {
     const element = strokeToElement(
       [10.001, 20, 0.10000000149, 13.004, 24, 0.2, 13, 34.123, 1],
@@ -52,7 +61,7 @@ describe("strokeToElement", () => {
       [5, 5, 0.5, 5, 5, 0.6, 5, 5, 0.1],
     ]) {
       const height = getOutlineHeight(strokeToElement(stroke, false));
-      expect(height).toBeCloseTo(getBrushWidth(false), 1);
+      expect(height).toBeCloseTo(getBrushWidth(1, false), 1);
     }
   });
 });
@@ -156,24 +165,51 @@ describe("thinStroke", () => {
 describe("getBrushWidth", () => {
   it("is the width that the engine draws with constant width", () => {
     const element = strokeToElement(line.flat(), false);
-    expect(getOutlineHeight(element)).toBeCloseTo(getBrushWidth(false), 1);
+    expect(getOutlineHeight(element)).toBeCloseTo(getBrushWidth(1, false), 1);
   });
 
   it("is close to it for a pen pressed at half its range", () => {
     const stroke = line.flatMap(([x, y]) => [x, y, 0.5]);
     const height = getOutlineHeight(strokeToElement(stroke, true));
-    expect(Math.abs(height - getBrushWidth(true))).toBeLessThan(0.5);
+    expect(Math.abs(height - getBrushWidth(1, true))).toBeLessThan(0.5);
   });
 });
 
-describe("isErased", () => {
+describe("getErasedStrokes", () => {
   const element = strokeToElement(line.flat(), false);
+  const dot = strokeToElement([500, 500, 0.5], false);
+  const strokes = [element, dot];
 
-  it("is true where the eraser crosses the stroke", () => {
-    expect(isErased(element, [200, 150, 1, 200, 195, 1])).toBe(true);
+  it("finds the strokes that the eraser crosses", () => {
+    expect(getErasedStrokes(strokes, [200, 150, 1, 200, 195, 1])).toEqual([
+      element,
+    ]);
+    // fast, with no point near the stroke
+    expect(getErasedStrokes(strokes, [150, 100, 1, 250, 300, 1])).toEqual([
+      element,
+    ]);
   });
 
-  it("is false next to it", () => {
-    expect(isErased(element, [200, 150, 1, 200, 180, 1])).toBe(false);
+  it("finds a dot, also by tapping it", () => {
+    expect(getErasedStrokes(strokes, [505, 503, 1])).toEqual([dot]);
+  });
+
+  it("finds nothing next to them", () => {
+    expect(getErasedStrokes(strokes, [200, 150, 1, 200, 180, 1])).toEqual([]);
+    expect(getErasedStrokes(strokes, [300, 210, 1])).toEqual([]);
+  });
+
+  it("is fast on a full page", () => {
+    const page = generateStrokes().map((points) =>
+      strokeToElement(points, false),
+    );
+    const scribble = Array.from({ length: 500 }, (_, i) => [
+      500 + 400 * Math.sin(i / 5),
+      100 + i,
+      0.5,
+    ]).flat();
+    const start = performance.now();
+    expect(getErasedStrokes(page, scribble).length).toBeGreaterThan(100);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

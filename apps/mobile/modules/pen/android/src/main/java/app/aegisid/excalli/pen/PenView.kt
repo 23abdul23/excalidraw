@@ -40,6 +40,10 @@ class PenView(context: Context, appContext: AppContext) :
 
   var brushWidth = 1f
   var pressurePen = false
+  var inkColor = Color.BLACK
+  /** the pen erases, not only its eraser end */
+  var eraser = false
+  var eraserWidth = 1f
   var pageWidth = 1000f
     set(value) {
       field = value
@@ -52,6 +56,8 @@ class PenView(context: Context, appContext: AppContext) :
     }
 
   private val onStroke by EventDispatcher<Map<String, Any>>()
+  /** when the pen comes down or lifts, not while it moves */
+  private val onPenChange by EventDispatcher<Map<String, Any>>()
   private val onViewChange by EventDispatcher<Map<String, Any>> { 0 }
 
   private val density = resources.displayMetrics.density
@@ -131,7 +137,7 @@ class PenView(context: Context, appContext: AppContext) :
   private val predictor = MotionEventPredictor.newInstance(this)
   private var penDown = false
   private var isErasing = false
-  /** the live stroke; none while erasing */
+  /** the live stroke, or the trail of the eraser */
   private var liveStroke: InProgressStrokeId? = null
 
   /** x, y and pressure of each point of the stroke, in page coordinates */
@@ -152,7 +158,7 @@ class PenView(context: Context, appContext: AppContext) :
   private fun countPenPoints(event: MotionEvent) {
     if (event.actionMasked == MotionEvent.ACTION_CANCEL) return
     val index = penIndex(event)
-    if (index >= 0 && event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS) {
+    if (index >= 0 && event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS && !eraser) {
       receivedPoints += event.historySize + 1
     }
   }
@@ -171,17 +177,21 @@ class PenView(context: Context, appContext: AppContext) :
     requestUnbufferedDispatch(event)
     predictor.record(event)
     penDown = true
-    isErasing = event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+    isErasing = eraser || event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+    onPenChange(mapOf("isDown" to true))
     pointsSize = 0
     addPoints(event, index)
-    if (!isErasing) {
-      val toPage = Matrix()
-      toPage.setTranslate(-drawnX, -drawnY)
-      toPage.postScale(1 / scale, 1 / scale)
-      val family = if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker()
-      val brush = Brush.createWithColorIntArgb(family, INK_COLOR, brushWidth, 0.1f / scale)
-      liveStroke = ink.startStroke(event, event.getPointerId(index), brush, toPage)
-    }
+    val toPage = Matrix()
+    toPage.setTranslate(-drawnX, -drawnY)
+    toPage.postScale(1 / scale, 1 / scale)
+    val family = if (pressurePen && !isErasing) StockBrushes.pressurePen() else StockBrushes.marker()
+    val brush = Brush.createWithColorIntArgb(
+      family,
+      if (isErasing) ERASER_COLOR else inkColor,
+      if (isErasing) eraserWidth else brushWidth,
+      0.1f / scale
+    )
+    liveStroke = ink.startStroke(event, event.getPointerId(index), brush, toPage)
   }
 
   private fun extendStroke(event: MotionEvent, index: Int) {
@@ -202,12 +212,17 @@ class PenView(context: Context, appContext: AppContext) :
     penDown = false
     val id = ++lastStroke
     liveStroke?.let {
-      ink.finishStroke(event, event.getPointerId(index), it)
-      handedOver[id] = it
-      penStrokes++
+      if (isErasing) {
+        ink.cancelStroke(it, event)
+      } else {
+        ink.finishStroke(event, event.getPointerId(index), it)
+        handedOver[id] = it
+        penStrokes++
+      }
     }
     liveStroke = null
     onStroke(mapOf("id" to id, "points" to points.copyOf(pointsSize), "erase" to isErasing))
+    onPenChange(mapOf("isDown" to false))
   }
 
   private fun cancelStroke(event: MotionEvent) {
@@ -219,6 +234,7 @@ class PenView(context: Context, appContext: AppContext) :
       canceledStrokes++
     }
     liveStroke = null
+    onPenChange(mapOf("isDown" to false))
   }
 
   /** adds all points of the event, also those between two frames */
@@ -457,7 +473,7 @@ class PenView(context: Context, appContext: AppContext) :
   }
 
   private companion object {
-    const val INK_COLOR = Color.BLACK or 0x1e1e1e
+    const val ERASER_COLOR = 0x40868e96
     const val MAX_ZOOM = 10f
   }
 }

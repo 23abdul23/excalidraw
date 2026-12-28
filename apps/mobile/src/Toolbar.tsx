@@ -1,0 +1,102 @@
+import { StatusBar, StyleSheet, Text, View } from "react-native";
+
+import { Button } from "./Button";
+import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
+
+import type { SaveStatus } from "./noteEditor";
+import type { Pen } from "./strokes";
+
+export type Tool = Pen & { isEraser: boolean };
+
+type Props = {
+  tool: Tool;
+  onToolChange: (tool: Tool) => void;
+  status: SaveStatus;
+  onUndo: (() => void) | null;
+  onRedo: (() => void) | null;
+  onToggleTests: () => void;
+};
+
+export const Toolbar = ({
+  tool,
+  onToolChange,
+  status,
+  onUndo,
+  onRedo,
+  onToggleTests,
+}: Props) => {
+  // choosing a color or a width is for writing
+  const choose = (change: Partial<Tool>) =>
+    onToolChange({ ...tool, isEraser: false, ...change });
+  return (
+    <View style={styles.bar}>
+      <View style={styles.group} accessibilityRole="radiogroup">
+        <Button
+          label="Pen"
+          isSelected={!tool.isEraser}
+          onPress={() => choose({})}
+        />
+        <Button
+          label="Eraser"
+          isSelected={tool.isEraser}
+          onPress={() => choose({ isEraser: true })}
+        />
+      </View>
+      <View style={styles.group} accessibilityRole="radiogroup">
+        {PEN_COLORS.map(({ name, color }) => (
+          <Button
+            key={color}
+            label={name}
+            isSelected={tool.color === color}
+            onPress={() => choose({ color })}
+          >
+            <View style={[styles.color, { backgroundColor: color }]} />
+          </Button>
+        ))}
+      </View>
+      <View style={styles.group} accessibilityRole="radiogroup">
+        {PEN_WIDTHS.map(({ name, width }) => (
+          <Button
+            key={width}
+            label={name}
+            isSelected={tool.width === width}
+            onPress={() => choose({ width })}
+          >
+            <View style={[styles.width, { height: 4 * width }]} />
+          </Button>
+        ))}
+      </View>
+      <View style={styles.group}>
+        <Button label="Undo" isDisabled={!onUndo} onPress={() => onUndo?.()} />
+        <Button label="Redo" isDisabled={!onRedo} onPress={() => onRedo?.()} />
+      </View>
+      <View style={styles.group}>
+        <Text style={styles.status}>
+          {status === "saved" && "Saved"}
+          {status === "saving" && "Saving…"}
+        </Text>
+        <Button label="Test" onPress={onToggleTests} />
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    columnGap: 20,
+    rowGap: 4,
+    paddingTop: (StatusBar.currentHeight ?? 0) + 4,
+    paddingBottom: 4,
+    paddingHorizontal: 8,
+    backgroundColor: "#ffffff",
+  },
+  group: { flexDirection: "row", alignItems: "center", gap: 4 },
+  color: { width: 24, height: 24, borderRadius: 12 },
+  width: { width: 24, borderRadius: 4, backgroundColor: "#1e1e1e" },
+  // as wide for both texts, so that the bar doesn't move after every stroke
+  status: { width: 72, fontSize: 16, color: "#495057" },
+});

@@ -1,5 +1,6 @@
 package app.aegisid.excalli.pen
 
+import android.graphics.Color
 import android.os.Debug
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -19,10 +20,13 @@ class PenModule : Module() {
     }
 
     View(PenView::class) {
-      Events("onStroke", "onViewChange")
+      Events("onStroke", "onPenChange", "onViewChange")
 
       Prop("brushWidth") { view: PenView, value: Float -> view.brushWidth = value }
       Prop("pressurePen") { view: PenView, value: Boolean -> view.pressurePen = value }
+      Prop("inkColor") { view: PenView, value: String -> view.inkColor = Color.parseColor(value) }
+      Prop("eraser") { view: PenView, value: Boolean -> view.eraser = value }
+      Prop("eraserWidth") { view: PenView, value: Float -> view.eraserWidth = value }
       Prop("pageWidth") { view: PenView, value: Float -> view.pageWidth = value }
       Prop("pageHeight") { view: PenView, value: Float -> view.pageHeight = value }
 
