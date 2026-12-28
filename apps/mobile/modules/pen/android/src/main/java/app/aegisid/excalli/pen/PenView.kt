@@ -21,6 +21,7 @@ import expo.modules.kotlin.views.ExpoView
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 
 /**
  * Takes all touches on the page. The pen draws, live and on this thread, and
@@ -85,6 +86,7 @@ class PenView(context: Context, appContext: AppContext) :
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val index = event.actionIndex
+    countPenPoints(event)
     val isCanceled = event.flags and MotionEvent.FLAG_CANCELED != 0
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -144,7 +146,16 @@ class PenView(context: Context, appContext: AppContext) :
 
   private var penStrokes = 0
   private var canceledStrokes = 0
-  private var penPoints = 0
+  private var receivedPoints = 0
+
+  /** apart from what is kept of the points, so that the two can be compared */
+  private fun countPenPoints(event: MotionEvent) {
+    if (event.actionMasked == MotionEvent.ACTION_CANCEL) return
+    val index = penIndex(event)
+    if (index >= 0 && event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS) {
+      receivedPoints += event.historySize + 1
+    }
+  }
 
   private fun startStroke(event: MotionEvent, index: Int) {
     stopFling()
@@ -152,6 +163,10 @@ class PenView(context: Context, appContext: AppContext) :
     ignoredTouches += touches
     touches.clear()
     setMoving(false)
+    inkX = drawnX
+    inkY = drawnY
+    inkScale = scale
+    placeInk()
 
     requestUnbufferedDispatch(event)
     predictor.record(event)
@@ -161,7 +176,7 @@ class PenView(context: Context, appContext: AppContext) :
     addPoints(event, index)
     if (!isErasing) {
       val toPage = Matrix()
-      toPage.setTranslate(-pageX, -pageY)
+      toPage.setTranslate(-drawnX, -drawnY)
       toPage.postScale(1 / scale, 1 / scale)
       val family = if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker()
       val brush = Brush.createWithColorIntArgb(family, INK_COLOR, brushWidth, 0.1f / scale)
@@ -190,7 +205,6 @@ class PenView(context: Context, appContext: AppContext) :
       ink.finishStroke(event, event.getPointerId(index), it)
       handedOver[id] = it
       penStrokes++
-      penPoints += pointsSize / 3
     }
     liveStroke = null
     onStroke(mapOf("id" to id, "points" to points.copyOf(pointsSize), "erase" to isErasing))
@@ -221,8 +235,8 @@ class PenView(context: Context, appContext: AppContext) :
 
   private fun addPoint(viewX: Float, viewY: Float, pressure: Float) {
     if (pointsSize == points.size) points = points.copyOf(2 * pointsSize)
-    points[pointsSize++] = ((viewX - pageX) / scale).toDouble()
-    points[pointsSize++] = ((viewY - pageY) / scale).toDouble()
+    points[pointsSize++] = ((viewX - drawnX) / scale).toDouble()
+    points[pointsSize++] = ((viewY - drawnY) / scale).toDouble()
     points[pointsSize++] = pressure.toDouble()
   }
 
@@ -247,6 +261,31 @@ class PenView(context: Context, appContext: AppContext) :
     if (strokes.isEmpty()) return
     ink.removeFinishedStrokes(strokes)
     released -= strokes
+    placeInk()
+  }
+
+  /** where the page was when the pen last came down */
+  private var inkX = 0f
+  private var inkY = 0f
+  private var inkScale = 1f
+
+  /**
+   * Moves the strokes that Ink still shows along with the page: that can be
+   * for half a second after writing, or longer if JavaScript is busy.
+   *
+   * shortcut: writing again before they are gone puts those older ones back
+   * where they were on the screen until then; give each group its own view if
+   * that is visible.
+   */
+  private fun placeInk() {
+    val isEmpty = handedOver.isEmpty() && released.isEmpty()
+    val zoom = if (isEmpty) 1f else scale / inkScale
+    ink.pivotX = 0f
+    ink.pivotY = 0f
+    ink.scaleX = zoom
+    ink.scaleY = zoom
+    ink.translationX = if (isEmpty) 0f else drawnX - inkX * zoom
+    ink.translationY = if (isEmpty) 0f else drawnY - inkY * zoom
   }
 
   // --- fingers ---------------------------------------------------------------
@@ -256,6 +295,9 @@ class PenView(context: Context, appContext: AppContext) :
   private var pageX = 0f
   private var pageY = 0f
   private var scale = 0f
+  // whole pixels, or the cached page would be blurred
+  private val drawnX get() = round(pageX)
+  private val drawnY get() = round(pageY)
   private var isMoving = false
 
   /** ids of the touches that scroll and zoom */
@@ -385,14 +427,15 @@ class PenView(context: Context, appContext: AppContext) :
     scale = limitScale(newScale)
     pageX = newX.coerceIn(minX(), maxX())
     pageY = newY.coerceIn(minY(), 0f)
+    placeInk()
     sendPosition()
   }
 
   private fun sendPosition() =
     onViewChange(
       mapOf(
-        "x" to pageX / density,
-        "y" to pageY / density,
+        "x" to drawnX / density,
+        "y" to drawnY / density,
         "scale" to scale / density,
         "isMoving" to isMoving
       )
@@ -403,13 +446,13 @@ class PenView(context: Context, appContext: AppContext) :
   fun stats(): Map<String, Any> = mapOf<String, Any>(
     "strokes" to penStrokes,
     "canceled" to canceledStrokes,
-    "points" to penPoints
+    "points" to receivedPoints
   ) + frames.stats()
 
   fun resetStats() {
     penStrokes = 0
     canceledStrokes = 0
-    penPoints = 0
+    receivedPoints = 0
     frames.reset()
   }
 

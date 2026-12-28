@@ -1,4 +1,4 @@
-// Imported before anything else. Provides what the engine expects from a
+// Loaded before the engine. Provides what the engine expects from a
 // browser and a bundler, and React Native doesn't have.
 import "expo";
 import { getRandomValues } from "expo-crypto";

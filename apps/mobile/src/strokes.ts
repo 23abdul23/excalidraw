@@ -56,3 +56,23 @@ export const strokeToElement = (
     pressures,
   });
 };
+
+/** Whether the eraser's points (x, y and pressure of each) touch a stroke. */
+export const isErased = (
+  element: ExcalidrawFreeDrawElement,
+  eraser: readonly number[],
+) => {
+  const RADIUS = 8;
+  return element.points.some(([x, y]) => {
+    for (let i = 0; i < eraser.length; i += 3) {
+      const distance = Math.hypot(
+        element.x + x - eraser[i],
+        element.y + y - eraser[i + 1],
+      );
+      if (distance < RADIUS) {
+        return true;
+      }
+    }
+    return false;
+  });
+};

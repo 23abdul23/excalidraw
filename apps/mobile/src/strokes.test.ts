@@ -1,7 +1,7 @@
 import { getFreedrawOutlinePoints } from "@excalidraw/element";
 import { describe, expect, it } from "vitest";
 
-import { getBrushWidth, strokeToElement } from "./strokes";
+import { getBrushWidth, isErased, strokeToElement } from "./strokes";
 
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
 
@@ -56,5 +56,17 @@ describe("getBrushWidth", () => {
     const stroke = line.flatMap(([x, y]) => [x, y, 0.5]);
     const height = getOutlineHeight(strokeToElement(stroke, true));
     expect(Math.abs(height - getBrushWidth(true))).toBeLessThan(0.5);
+  });
+});
+
+describe("isErased", () => {
+  const element = strokeToElement(line.flat(), false);
+
+  it("is true where the eraser crosses the stroke", () => {
+    expect(isErased(element, [200, 150, 1, 200, 195, 1])).toBe(true);
+  });
+
+  it("is false next to it", () => {
+    expect(isErased(element, [200, 150, 1, 200, 180, 1])).toBe(false);
   });
 });

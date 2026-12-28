@@ -1,7 +1,17 @@
-import "./src/setup"; // must stay first: the engine needs it while loading
+import { createElement } from "react";
+import { AppRegistry } from "react-native";
 
-import { registerRootComponent } from "expo";
+import { catchErrors } from "./src/errors";
+import { ErrorScreen } from "./src/ErrorScreen";
 
-import { App } from "./src/App";
+let App: typeof import("./src/App").App | undefined;
 
-registerRootComponent(App);
+// before the rest is loaded, so that an error in it can be shown, too
+catchErrors();
+AppRegistry.registerComponent(
+  "main",
+  () => () => createElement(ErrorScreen, null, App && createElement(App)),
+);
+
+require("./src/setup"); // before the App: the engine needs it while loading
+App = require("./src/App").App;
