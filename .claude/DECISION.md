@@ -1,0 +1,107 @@
+# Decisions
+
+Only the entries for the native app. The full file, with the website's decisions, is not in this public repo.
+
+## 2026-12-28: Phase B data-safety rules (design, not built)
+
+- A missing element is never treated as deleted; only a deletion marker deletes. Opening a file creates a new note before the elements change, so two drawings cannot mix.
+- After the current drawing has moved into a note, changes an old-version tab still writes to the old localStorage keys are merged into that note at startup, by element version.
+- Leaving a room with "Keep" marks an element deleted only if it was in the room and removed there. When unsure, it is kept.
+- A binned note loses its content after 30 days, but its row stays as a marker, so sync cannot bring it back.
+- Known limit: an image added just before the tab closes may not be saved.
+- Final rule for rooms, simpler than the one above: "Keep" is an ordinary save that applies only real deletion markers. Known limit: a stroke erased in a room more than a day earlier can come back if this device never received its marker.
+- Opening a file clears the undo history. Otherwise Ctrl+Z would bring the previous note's elements into the new note. The previous note stays in the list.
+- Storage API (`excalidraw-app/data/notes/`): every save goes through a session tied to one note, so a delayed save cannot reach another note. Not included: preview images, "delete forever", "empty bin".
+
+## 2026-12-28: Ponytail plugin for backend, frontend and testing (requested by the user)
+
+- Installed `ponytail@ponytail` 5.4.0 (github.com/DietrichGebert/ponytail) for this project only, in `.claude/settings.json`. It tells an agent to write the least code that fully works.
+- `PONYTAIL_DEFAULT_MODE=off` stops the plugin from adding its rules to every session. Only `backend`, `frontend` and `testing` load them, through the "Ponytail" section in their role files, so the orchestrator and `think` are unaffected.
+- Role files, CLAUDE.md and acceptance criteria win over ponytail. It must not cut requirements, tests, accessibility or data safety, and it does not reduce what `testing` checks.
+- Its task board (a local usage log) is off, and no webhook is set.
+
+## 2026-12-28: Android app before the notes home page (requested by the user)
+
+- The project becomes an Android app first; later features are built on top of it. `think` is comparing the routes in `.claude/research/2026-12-28-android-app-plan.md`. No route is chosen yet.
+- Phase B (notes storage and home page) is on hold until then, because the route may change where notes are stored. Phase A, the tools that stay active and the movable bars are finished first.
+
+## 2026-12-28: A real native app, not the website in Chrome (decided by the user)
+
+- The user rejected the Chrome-based app (TWA) and wants a real native Android app, "maybe in React native to support ios in future". `2026-12-28-android-app-plan.md` is replaced by `.claude/research/2026-12-28-native-app-plan.md`.
+- Proposed, not yet approved: React Native (Expo) with Skia drawing, reusing the TypeScript engine and rebuilding the interface. Step 1 is only a pen trial on the user's tablet, because pen delay is the main unknown.
+- Phase B stays on hold. In a native app, notes would be stored in SQLite with the same row design and data-safety rules.
+
+## 2026-12-28: Phase A committed locally (47ea3e85), not pushed
+
+- Navigation on the page (search, links, zoom to selection) passes the page's minimum zoom into the fit calculation. Before, the lock raised the zoom afterwards but kept the old scroll position, so a search match could stay off screen. Found by the "survives search" test.
+- Not linted locally (eslint does not finish on this disk; CI lints) and not yet tested in the running app. It is pushed together with the tools and bars change after one app test.
+
+## 2026-12-28: frontend paused for the native app plan (requested by the user)
+
+- `frontend` was stopped before it edited anything for "tools stay active" and "movable bars". Both are still to do, and the brief is in the "Tools stay active, and movable bars" entry above.
+- The push of Phase A (47ea3e85) waits with them: it is not yet app-tested, and the user asked for one push of both.
+
+## 2026-12-28: React Native pen trial approved (decided by the user)
+
+- Tablet: OnePlus Pad Go 2, Android 16, OxygenOS 16. It shipped with Android 10 or later, so Skia 3 (Vulkan) is used.
+- Start with React Native. The user tests an MVP on the tablet and then decides whether to continue or switch to Kotlin. The pen trial in the native app plan is that first build.
+- Approved: a `mobile` teammate, a new `apps/mobile/` folder, and pushing the `mobile-trial` branch to the public GitHub repo so the APK can be built there. This does not cover merging to `master`, a real signing key, or root config changes.
+- The branch starts from `origin/master`, without Phase A, in a separate checkout on the WSL disk (`~/excalidraw-mobile`), which is much faster than the Windows drive.
+
+## 2026-12-28: Pen trial, first builds
+
+- `mobile-trial` was first pushed as a bare setup (ce5bb46a), so that a build failure cannot be blamed on the pen code. The Kotlin pen is a second commit.
+- `react-native-gesture-handler` was dropped. One Kotlin view (PenView) handles pen and fingers, so the palm rules are in one place and scrolling never waits for JavaScript.
+- The trial's default pen has a constant width, like the website's default. Pressure is always recorded.
+- Known engine bug, not fixed yet: `TO_FIXED_PRECISION` in `packages/element/src/shape.ts` cuts the exponent off tiny numbers (-8.57e-17 becomes -8.57), which puts a spike in some exactly horizontal strokes. Reproduced by `mobile` in the engine, not checked on the website. The app avoids it. Owner: `backend`.
+- The trial's page is cached in a fixed pool of Skia surfaces (24 strips and 2 detail surfaces), so memory does not grow with the zoom or the number of strokes.
+- The first setup build passed on GitHub in about 8 minutes, but its emulator start-up check failed for an unknown reason. The workflow now shows errors as public annotations, because the full log needs a GitHub sign-in. The emulator may lack Vulkan, which Skia 3 needs, so a red start-up check alone does not prove the app is broken.
+- Build 00c02a17: the Kotlin pen compiled on the first try and the APK was uploaded. The start-up check failed because the emulator (x86_64 first) made SoLoader look for `libreactnative.so` in `lib/x86_64` of an arm64-only APK. Judged to be an emulator-only problem, not yet proven on the tablet. Planned fix: `useLegacyPackaging`, which extracts the libraries at install.
+- Build 6d1f7413 is the first trial build for the user. With `useLegacyPackaging`, the emulator check passed: installed, launched and still running after 30 s with no JavaScript error logged. Not yet proven: that it draws correctly, and everything on the tablet.
+
+## 2026-12-28: Go for the native app in React Native (decided by the user)
+
+- After trying the pen trial on the tablet, the user reported the pen as faster than Chrome and no problems, and chose to build the first version (tasks 7 to 14 in the native app plan). This is the user's judgement; no camera measurements or Test panel numbers were given. The build was assumed to be 6d1f7413; the user did not correct that.
+- Kotlin rewrite rejected. Website work stays paused: Phase A (47ea3e85) stays unpushed and not app-tested; "tools stay active" and "movable bars" stay unbuilt.
+- The storage module (task 9) is written by `mobile`, not `backend` as the plan says, because it lives in `apps/mobile/`, which only `mobile` may edit. `backend` reviews it against `reconcile.ts`.
+- Still needs the user: root config changes and the merge to `master` (task 7), the final app id and the signing key (task 8).
+- App and website are checked separately (local commit on `mobile-trial`, not pushed, not yet run on GitHub): a push to `master` that changes only `apps/mobile/` does not publish the website, and `mobile-check.yml` checks the app when the app or `packages/` change. Never make `mobile-check` a required check: when its path filter skips it, it stays "Pending" and blocks the pull request.
+
+## 2026-12-28: Native app storage module (local commit on `mobile-trial`, not pushed)
+
+- `apps/mobile/src/storage/notes.ts` follows the plan's schema and the merge rule of `reconcile.ts`. The app does not use it yet, and nothing of it has run on Android: tests use Node's SQLite behind an imitation of expo-sqlite's API.
+- A file's elements keep their JSON, except that a missing or duplicate id gets a new one and a missing or out-of-order `index` is repaired. Otherwise the drawing order would be lost.
+- After 30 days in the bin, a note cannot be opened, changed or restored. Its live elements are deleted at the next app start; its deletion markers stay, without content.
+- `save` returns the ids of elements that lost against a newer stored version, so "Saved" must not be shown for them.
+- Points are thinned and rounded when a stroke becomes an element, so what is shown is what is saved. About half the size on generated strokes. With pressure on, single corners can move by up to about 1.8 units (rounding alone: 2.1). Not measured on real handwriting. The removed points cannot be recovered.
+- Opening files must not ship before image bytes are handled, or images would be lost.
+- Open, for the user before real notes are written: should Android's automatic backup to the Google account stay on? Expo's default is believed to be on, not checked.
+- `backend`'s review of 6042b614: merge rule correct, but a changed element saved without a new version was dropped while `save` reported success. `mobile` fixes this, a failing bin cleanup that blocks all notes, early deletion of binned notes after a wrong clock, and opening the storage twice, before the editor uses the module.
+- Before task 10 (bin UI): store when a note was binned or restored, or merging a backup cannot tell which state is newer. Before task 12: one odd version number or empty entry must not make the app refuse a whole file.
+
+## 2026-12-28: Native app editor, first version (reviewed, not committed, Kotlin not compiled yet)
+
+- Undo and redo always write a newer version of a stroke, never the old one, because an older version loses the merge. The undo history does not survive a restart.
+- The bar sits above the page, not over it. JavaScript gets one event when the pen comes down and one when it lifts, so bars can ignore a palm.
+- The eraser removes whole strokes when the pen lifts, and shows a grey trail until then.
+- The page cache draws strokes by `index`, so an undone erase goes back below the strokes that were over it.
+- The app opens the note changed last. Test strokes are never saved.
+- Checked in the generated manifest (before Gradle merges libraries): `android:allowBackup="true"` with no exclusions. Still the user's decision.
+- Storage fixes by `mobile` (waiting for `backend`'s recheck): binned content is deleted only when the clock says 30 days have passed and some note was changed after those 30 days, so it can stay in the database longer, hidden. This protects it from a wrong clock. It can still go early if the clock is far ahead both during a change and at the next start, or was more than 30 days behind when binning but later than every recorded change.
+- `backend` confirmed the storage fixes. `deletedAt = 0` means "in the bin, date unknown" (the clock was wrong), so always compare `deletedAt` with null, never by truthiness: `lastNote.ts` got this wrong and could reopen a binned note. The bin is emptied only at app start. The database is opened only in `getNotes()`, on its own connection.
+- Committed locally as a storage commit (6042b614 amended with the review fixes) and an editor commit. Not pushed: waiting for the user's approval. Kotlin not compiled, nothing run on Android.
+- Correction on the clock limit: a clock that is behind when binning, but later than every recorded change, shortens the 30 days by the time it is behind (accepted as rare).
+- Later tasks: the notes list must not show `deletedAt = 0` as a date in 1970 (10); images of an opened file are stored in the same transaction as the note, and the bin cleanup must then remove image rows (12); the backup goes through the storage module's queue (14).
+- Pushed to `mobile-trial` as abca69ff, approved by the user, together with small follow-up fixes needed to get this build working. The Windows credential manager crashes when git runs from a WSL folder: push from a folder under /mnt/c with `git --git-dir=$HOME/excalidraw-mobile/.git`.
+- Build abca69ff (run 52340935490): the new Kotlin code compiled, tests passed and the APK was uploaded, but the emulator start-up check failed: "not running after 30 s", no crash logged. `adb shell` also returned nothing for unrelated questions, so the emulator may be at fault. Cause unknown; `mobile` investigates.
+- Build 273a010c (run 52344108164): same app code as abca69ff, with a start-up check that tells a stopped app from an emulator that does not answer. It passed. The first failure was therefore probably the emulator; its cause was never proven. If "No answer from the emulator" appears again, look at the app's graphics load.
+
+## 2026-12-28: Work on the app moves to the home server (requested by the user)
+
+- The role files, `.claude/CLAUDE.md`, `.claude/settings.json`, the app plans and the app part of this file are committed on `mobile-trial`. `.claude` is git-ignored, so a new file there needs `git add -f`.
+- That branch's `DECISION.md` has only the entries for the app, because the repo is public. The full file, the website and sync research and the test reports stay on the Windows computer.
+- State: build 273a010c passed the start-up check and is with the user for testing on the tablet. No results yet.
+- Next: the user's tablet results, then task 10 (notes list and bin) in `.claude/research/2026-12-28-native-app-plan.md`. Read the notes for tasks 10, 12 and 14 above first.
+- Open for the user: adding `apps/mobile/` to `.eslintignore` and the exclude list in `vitest.config.mts` (needed before merging to `master`); Android's automatic backup (`allowBackup`, on now); the final app id; the signing key.
+- The website's scrollable page (47ea3e85) exists only in the local `master` on the Windows computer. It is not pushed.
+- Set-up on a new machine: Node 22.13 or later and pnpm; clone to `~/excalidraw-mobile` on branch `mobile-trial`; `pnpm install --frozen-lockfile` in the root, then in `apps/mobile`; in `apps/mobile`, `pnpm typecheck` and `pnpm test`. APKs are built by GitHub on every push to `mobile-trial`.
