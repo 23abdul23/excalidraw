@@ -1,0 +1,41 @@
+const fs = require("fs");
+const path = require("path");
+
+const { getDefaultConfig } = require("expo/metro-config");
+
+const repo = path.resolve(__dirname, "../..");
+const config = getDefaultConfig(__dirname);
+
+config.watchFolders = [
+  path.join(repo, "packages"),
+  path.join(repo, "node_modules/.pnpm"),
+];
+
+// use the engine's sources instead of its builds
+config.resolver.unstable_conditionNames = [
+  "excalidraw-source",
+  ...config.resolver.unstable_conditionNames,
+];
+
+config.resolver.resolveRequest = (context, name, platform) => {
+  // the engine's `exports` map subpaths to .js names, while the files are .ts
+  const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);
+  if (subpath) {
+    const [, pkg, file] = subpath;
+    const filePath = path.join(repo, "packages", pkg, "src", `${file}.ts`);
+    if (fs.existsSync(filePath)) {
+      return { type: "sourceFile", filePath };
+    }
+  }
+  // nanoid's default version needs Node's crypto
+  if (name === "nanoid") {
+    return context.resolveRequest(
+      { ...context, unstable_conditionNames: ["browser", "import"] },
+      name,
+      platform,
+    );
+  }
+  return context.resolveRequest(context, name, platform);
+};
+
+module.exports = config;

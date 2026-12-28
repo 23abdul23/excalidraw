@@ -1,0 +1,84 @@
+name: Mobile trial
+
+# Builds the throwaway pen trial app for one tablet. Not connected to the
+# website, which only master.yml publishes.
+
+on:
+  push:
+    branches: mobile-trial
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-trial
+  cancel-in-progress: true
+
+env:
+  APP_ID: app.aegisid.excalli.trial
+  APK: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+
+jobs:
+  apk:
+    # not `latest`: the build uses the Java 17 and Android SDK of this image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            apps/mobile/pnpm-lock.yaml
+      # the app bundles the engine's sources, which need the root packages
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/mobile
+      - run: pnpm exec expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      # signed with the template's public debug key: anyone could sign an update
+      - run: ./gradlew assembleRelease --console=plain
+        working-directory: apps/mobile/android
+      - name: Check the app id and architecture
+        run: |
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$build_tools/aapt2" dump badging "$APK" > badging.txt
+          grep -E "^package:|native-code" badging.txt
+          grep -q "^package: name='$APP_ID' " badging.txt
+          grep -qx "native-code: 'arm64-v8a'" badging.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: excalli-trial-${{ github.sha }}
+          path: ${{ env.APK }}
+          retention-days: 7
+          if-no-files-found: error
+
+      # After the upload, so that a problem of the emulator doesn't hold back
+      # the APK. API 35 images run arm64 apps on the runner's x86_64.
+      - name: Allow hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check that the app starts
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        timeout-minutes: 15
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          # each line runs in its own shell, and a failing one fails the step
+          script: |
+            adb install "$APK"
+            adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1
+            sleep 30
+            adb logcat -d -b crash
+            ! adb logcat -d -b crash | grep -qF "$APP_ID"
+            adb shell pidof "$APP_ID"

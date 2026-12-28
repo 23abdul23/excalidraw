@@ -1,0 +1,9 @@
+# makes this folder its own pnpm root with its own lockfile, so that the app's
+# dependencies can't change the website's
+packages:
+  - "."
+
+saveExact: true
+
+# same rule as in the repo's root
+minimumReleaseAge: 10080
