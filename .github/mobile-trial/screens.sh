@@ -19,6 +19,14 @@ shot 01-launch
 adb shell wm size 2800x1980
 adb shell wm density 320
 
+# the size the screen really has now, as a fraction of it per point (percent)
+size=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
+w=${size%x*}; h=${size#*x}
+w=${w:-1920}; h=${h:-1920}
+p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
+# a point of the gallery's page (1000 units wide, below a toolbar of ~9% of the width)
+g() { echo $(( w * $1 / 1000 )) $(( w * 9 / 100 + w * $2 / 1000 )); }
+
 # the remote shell would glob the `?` and run the `&` of the link, so it is quoted for it too
 for part in 1 2 3; do
   link "'excalli://demo/gallery?part=$part'"
@@ -29,12 +37,20 @@ for part in 1 2 3; do
   shot "04-dark-$part"
 done
 
+# selecting: tap the edge of a shape, drag a box over some, tap the empty paper
+link "'excalli://demo/gallery?part=1&tool=select'"
+shot 05-select-open
+adb shell input stylus tap $(g 30 75)
+sleep 1
+shot 05-select-tap
+adb shell input stylus swipe $(g 10 10) $(g 470 250) 600
+sleep 1
+shot 05-select-box
+adb shell input tap $(g 950 550)
+sleep 1
+shot 05-select-cleared
+
 link excalli://demo/blank
-# the size the screen really has now, as a fraction of it per point (percent)
-size=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
-w=${size%x*}; h=${size#*x}
-w=${w:-1920}; h=${h:-1920}
-p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
 # zigzag, then a box
 swipe $(p 20 30) $(p 30 50)
 swipe $(p 30 50) $(p 40 30)
