@@ -217,6 +217,7 @@ export const Editor = ({ note }: { note: NoteSession }) => {
   );
 
   const warning = WARNINGS[editor.status];
+  const unknown = editor.unknownCount;
 
   return (
     <View style={styles.fill}>
@@ -269,6 +270,13 @@ export const Editor = ({ note }: { note: NoteSession }) => {
             }}
           />
         )}
+        {unknown > 0 && (
+          <Text style={styles.notice} accessibilityLiveRegion="polite">
+            {unknown === 1
+              ? "1 item can't be shown here. It stays in the note."
+              : `${unknown} items can't be shown here. They stay in the note.`}
+          </Text>
+        )}
         {warning && (
           <Text
             style={styles.warning}
@@ -287,6 +295,17 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   // (the ink of the pen must not go over the bar)
   page: { flex: 1, overflow: "hidden" },
+  notice: {
+    position: "absolute",
+    top: 8,
+    alignSelf: "center",
+    pointerEvents: "none",
+    padding: 8,
+    borderRadius: 8,
+    fontSize: 16,
+    color: "#1e1e1e",
+    backgroundColor: "#fff3bf",
+  },
   // over the page, which would move under the pen if this took space
   warning: {
     position: "absolute",

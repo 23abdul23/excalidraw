@@ -2,9 +2,13 @@ import { arrayToMap } from "@excalidraw/common";
 import { newElementWith, syncMovedIndices } from "@excalidraw/element";
 
 import type {
+  ElementsMap,
   ExcalidrawFreeDrawElement,
+  NonDeletedExcalidrawElement,
   OrderedExcalidrawElement,
 } from "@excalidraw/element/types";
+
+import { restoreElement } from "excalidraw-restore";
 
 import { logError } from "./errors";
 import { getErasedStrokes } from "./strokes";
@@ -22,12 +26,40 @@ type Step = { ids: string[]; isErased: boolean };
 
 const RETRY_DELAY = 2000;
 
+/** those that `restoreElement` keeps */
+const KNOWN_TYPES = new Set<string>([
+  "text",
+  "freedraw",
+  "image",
+  "line",
+  "draw",
+  "arrow",
+  "ellipse",
+  "rectangle",
+  "diamond",
+  "iframe",
+  "embeddable",
+  "stickynote",
+  "magicframe",
+  "frame",
+]);
+
 /** The elements of the open note: changes them, saves them, and undoes that. */
 export class NoteEditor {
   status: SaveStatus = "saved";
+  /**
+   * how many elements aren't deleted, but of a type the app doesn't know (the
+   * app only ever changes those it knows, so this stays)
+   */
+  readonly unknownCount: number;
 
-  /** also those deleted since the note was opened, to bring them back */
+  /**
+   * As they are saved, also of types the app doesn't know, and those deleted
+   * since the note was opened, to bring them back
+   */
   private elements: Map<string, OrderedExcalidrawElement>;
+  /** what is shown of each saved version: repaired, as files can be old */
+  private shown = new WeakMap<object, NonDeletedExcalidrawElement | null>();
   private top: OrderedExcalidrawElement | undefined;
 
   private undoSteps: Step[] = [];
@@ -47,6 +79,9 @@ export class NoteEditor {
     const ordered = elements as unknown as OrderedExcalidrawElement[];
     this.elements = new Map(ordered.map((element) => [element.id, element]));
     this.top = ordered[ordered.length - 1];
+    this.unknownCount = ordered.filter(
+      ({ type, isDeleted }) => !isDeleted && !KNOWN_TYPES.has(type),
+    ).length;
     this.save = save;
   }
 
@@ -63,10 +98,31 @@ export class NoteEditor {
     return [...this.elements.keys()];
   }
 
-  /** The stroke, unless it's deleted, or something that can't be drawn yet. */
-  getStroke(id: string) {
+  /**
+   * The element as it is shown, unless it's deleted or of a type the app
+   * doesn't know. Only for showing: what is saved stays as it was.
+   */
+  getElement(id: string): NonDeletedExcalidrawElement | null {
     const element = this.elements.get(id);
-    return element?.type === "freedraw" && !element.isDeleted ? element : null;
+    if (!element || element.isDeleted) {
+      return null;
+    }
+    let shown = this.shown.get(element);
+    if (shown === undefined) {
+      shown = restoreElement(
+        element,
+        this.elements as unknown as ElementsMap,
+        null,
+      ) as NonDeletedExcalidrawElement | null;
+      this.shown.set(element, shown);
+    }
+    return shown;
+  }
+
+  /** The stroke, unless it's deleted. */
+  getStroke(id: string) {
+    const element = this.getElement(id);
+    return element?.type === "freedraw" ? element : null;
   }
 
   /** Resolves once the stroke is saved, or its first write has failed. */

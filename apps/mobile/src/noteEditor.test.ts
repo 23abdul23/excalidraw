@@ -13,7 +13,7 @@ import { openTestDatabase } from "./storage/testDatabase";
 import { strokeToElement } from "./strokes";
 
 import type { SaveStatus } from "./noteEditor";
-import type { Notes } from "./storage/notes";
+import type { Notes, StoredElement } from "./storage/notes";
 
 const PAGE = { x: 0, y: 0, width: 1000 };
 
@@ -277,6 +277,92 @@ describe("NoteEditor", () => {
     await write(200);
     expect(editor.status).toBe("outvoted");
     expect(getRows()).toHaveLength(2);
+  });
+});
+
+describe("NoteEditor with elements of a file", () => {
+  /** opens a new note with these elements, as from a file */
+  const openWith = async (elements: StoredElement[]) => {
+    noteId = await notes.createNote("File", PAGE, elements);
+    const session = await notes.openNote(noteId);
+    editor = new NoteEditor(session, () => statuses.push(editor.status));
+  };
+
+  const KNOWN = [
+    "text",
+    "freedraw",
+    "image",
+    "line",
+    "draw",
+    "arrow",
+    "ellipse",
+    "rectangle",
+    "diamond",
+    "iframe",
+    "embeddable",
+    "stickynote",
+    "magicframe",
+    "frame",
+  ];
+
+  it("keeps what it doesn't know as it was, while the rest changes", async () => {
+    const unknown = {
+      id: "u1",
+      type: "unicorn",
+      version: 3,
+      versionNonce: 7,
+      isDeleted: false,
+      horn: { length: 12 },
+    };
+    await openWith([unknown, { id: "u2", type: "unicorn", isDeleted: true }]);
+    expect(editor.unknownCount).toBe(1);
+    expect(editor.getElement("u1")).toBeNull();
+    write(100);
+    erase(100);
+    editor.undo();
+    await whenSaved();
+    await restart();
+    const row = getRows().find(({ id }) => id === "u1")!;
+    expect(row).toEqual({ ...unknown, index: row.index });
+    expect(editor.unknownCount).toBe(1);
+    expect(getShown()).toEqual([100]);
+  });
+
+  it("shows old elements repaired, but saves them as they were", async () => {
+    const old = {
+      id: "r1",
+      type: "rectangle",
+      x: 10,
+      y: 20,
+      width: 30,
+      height: 40,
+    };
+    await openWith([old]);
+    expect(editor.getElement("r1")).toMatchObject({
+      ...old,
+      opacity: 100,
+      strokeColor: expect.any(String),
+    });
+    await write(100);
+    const row = getRows().find(({ id }) => id === "r1")!;
+    expect(row).toEqual({ ...old, index: row.index });
+  });
+
+  it("knows the types that the engine can repair", async () => {
+    await openWith(
+      KNOWN.map((type, i) => ({
+        id: `e${i}`,
+        type,
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 10,
+      })),
+    );
+    expect(editor.unknownCount).toBe(0);
+    KNOWN.forEach((type, i) =>
+      expect(editor.getElement(`e${i}`), type).not.toBeNull(),
+    );
   });
 });
 
