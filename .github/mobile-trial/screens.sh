@@ -18,8 +18,11 @@ shot 01-launch
 adb shell wm size 2800x1980
 adb shell wm density 320
 
-link excalli://demo/gallery
-shot 02-gallery
+# the remote shell would glob the `?` of the link, so it is quoted for it too
+for part in 1 2 3; do
+  link "'excalli://demo/gallery?part=$part'"
+  shot "02-gallery-$part"
+done
 
 link excalli://demo/blank
 # the size the screen really has now, as a fraction of it per point (percent)
