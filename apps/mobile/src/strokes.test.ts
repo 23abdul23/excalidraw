@@ -1,9 +1,20 @@
 import { getFreedrawOutlinePoints } from "@excalidraw/element";
+import {
+  distanceToLineSegment,
+  lineSegment,
+  pointFrom,
+} from "@excalidraw/math";
 import { describe, expect, it } from "vitest";
 
-import { getBrushWidth, isErased, strokeToElement } from "./strokes";
-
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
+import type { LocalPoint } from "@excalidraw/math";
+
+import {
+  getBrushWidth,
+  isErased,
+  strokeToElement,
+  thinStroke,
+} from "./strokes";
 
 const line = Array.from({ length: 50 }, (_, i) => [100 + 4 * i, 200, 0.4]);
 
@@ -13,9 +24,9 @@ const getOutlineHeight = (element: ExcalidrawFreeDrawElement) => {
 };
 
 describe("strokeToElement", () => {
-  it("keeps every point and its pressure, relative to the first", () => {
+  it("keeps the points and their pressure, relative to the first", () => {
     const element = strokeToElement(
-      [10, 20, 0.1, 13, 24, 0.2, 13, 24, 1],
+      [10.001, 20, 0.10000000149, 13.004, 24, 0.2, 13, 34.123, 1],
       false,
     );
     expect(element).toMatchObject({
@@ -23,11 +34,11 @@ describe("strokeToElement", () => {
       x: 10,
       y: 20,
       width: 3,
-      height: 4,
+      height: 14.12,
       points: [
         [0, 0],
         [3, 4],
-        [3, 4],
+        [3, 14.12],
       ],
       pressures: [0.1, 0.2, 1],
       simulatePressure: false,
@@ -43,6 +54,102 @@ describe("strokeToElement", () => {
       const height = getOutlineHeight(strokeToElement(stroke, false));
       expect(height).toBeCloseTo(getBrushWidth(false), 1);
     }
+  });
+});
+
+describe("thinStroke", () => {
+  // handwriting at 240 points per second, with the noise of a real pen
+  const makeHandwriting = (speed: number) =>
+    Array.from({ length: 300 }, (_, i) => {
+      const t = i * speed;
+      const noise = () => 0.05 * (Math.random() - 0.5);
+      return [
+        50 + 3 * t + 5 * Math.sin(1.3 * t) + noise(),
+        80 + 8 * Math.sin(1.7 * t) + 4 * Math.sin(4 * t) + noise(),
+        0.4 + 0.3 * Math.sin(2 * t),
+      ];
+    }).flat();
+
+  const isInside = ([x, y]: number[], outline: number[][]) => {
+    let turns = 0;
+    outline.forEach(([x1, y1], i) => {
+      const [x2, y2] = outline[(i + 1) % outline.length];
+      const side = (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1);
+      if (y1 <= y && y2 > y && side > 0) {
+        turns++;
+      } else if (y1 > y && y2 <= y && side < 0) {
+        turns--;
+      }
+    });
+    return turns !== 0;
+  };
+
+  /** how far the ink of one outline goes beyond the other */
+  const getExcess = (outline: number[][], other: number[][]) =>
+    Math.max(
+      ...outline.map((point) =>
+        isInside(point, other)
+          ? 0
+          : Math.min(
+              ...other.map((start, i) =>
+                distanceToLineSegment(
+                  pointFrom<LocalPoint>(point[0], point[1]),
+                  lineSegment(
+                    pointFrom<LocalPoint>(start[0], start[1]),
+                    pointFrom<LocalPoint>(
+                      other[(i + 1) % other.length][0],
+                      other[(i + 1) % other.length][1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      ),
+    );
+
+  it("doesn't visibly change the line", () => {
+    for (const speed of [0.02, 0.05, 0.1, 0.3]) {
+      const stroke = makeHandwriting(speed);
+      const element = strokeToElement(stroke, false);
+      const outline = getFreedrawOutlinePoints(element);
+      const full = getFreedrawOutlinePoints({
+        ...element,
+        points: Array.from({ length: stroke.length / 3 }, (_, i) =>
+          pointFrom<LocalPoint>(
+            stroke[3 * i] - element.x,
+            stroke[3 * i + 1] - element.y,
+          ),
+        ),
+      });
+      // the line is 2.8 wide
+      expect(getExcess(outline, full)).toBeLessThan(0.4);
+      expect(getExcess(full, outline)).toBeLessThan(0.4);
+      expect(element.pressures.length).toBe(element.points.length);
+    }
+  });
+
+  it("leaves out most points of a slow pen", () => {
+    const stroke = makeHandwriting(0.02);
+    expect(thinStroke(stroke).length).toBeLessThan(stroke.length / 2);
+  });
+
+  it("keeps the ends, a turn, and a change of the pressure", () => {
+    const stroke = [
+      ...line.map(([x, y], i) => [x, y, i === 20 ? 0.9 : 0.4]),
+      ...[...line].reverse(),
+    ].flat();
+    const thin = thinStroke(stroke);
+    expect(thin.slice(0, 3)).toEqual([100, 200, 0.4]);
+    expect(thin.slice(-3)).toEqual([100, 200, 0.4]);
+    expect(thin).toContain(296);
+    expect(thin).toContain(0.9);
+  });
+
+  it("is fast for a pen that rests", () => {
+    const start = performance.now();
+    const thin = thinStroke(Array.from({ length: 30_000 }, () => 0.5));
+    expect(thin.length).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 

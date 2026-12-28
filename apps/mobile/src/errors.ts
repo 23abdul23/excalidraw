@@ -16,12 +16,18 @@ const setMessage = (newMessage: string | null) => {
 
 export const dismissError = () => setMessage(null);
 
-export const reportError = (error: unknown) => {
+/** Only for Android's log. */
+export const logError = (error: unknown) => {
   const { stack = "" } = error instanceof Error ? error : {};
   // Hermes repeats the message in the stack, native code may not
   const text = stack.includes(String(error)) ? stack : `${error}\n${stack}`;
-  // also in Android's log, where the start-up check on GitHub looks for it
+  // the start-up check on GitHub looks for this
   console.error(`Excalli Trial error: ${text}`);
+  return text;
+};
+
+export const reportError = (error: unknown) => {
+  const text = logError(error);
   // the later ones are often only results of the first
   if (message === null) {
     setMessage(text);

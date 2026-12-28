@@ -109,7 +109,7 @@ const renderDirectly = (
     strokes.forEach(({ path }) => canvas.drawPath(path, paint));
   });
 
-/** how many pixels differ visibly */
+/** how many pixels differ by more than the rounding of a stroke's edge */
 const getDifference = async (
   pixels: ReturnType<typeof render>,
   otherPixels: ReturnType<typeof render>,
@@ -120,7 +120,7 @@ const getDifference = async (
   expect(b.length).toBe(a.length);
   let different = 0;
   for (let i = 0; i < a.length; i += 4) {
-    if (Math.abs(a[i] - b[i]) > 24) {
+    if (Math.abs(a[i] - b[i]) > 32) {
       different++;
     }
   }

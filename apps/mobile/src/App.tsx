@@ -113,7 +113,7 @@ export const App = () => {
     const element = strokeToElement(points, hasPressure);
     add([toItem(element)]);
     saved.current.strokes++;
-    saved.current.points += element.points.length;
+    saved.current.points += points.length / 3;
     penRef.current?.release(id).catch(reportError);
   };
 
