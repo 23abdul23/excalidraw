@@ -1,0 +1,420 @@
+package app.aegisid.excalli.pen
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Matrix
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.ViewConfiguration
+import android.widget.OverScroller
+import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.authoring.InProgressStrokesFinishedListener
+import androidx.ink.authoring.InProgressStrokesView
+import androidx.ink.brush.Brush
+import androidx.ink.brush.StockBrushes
+import androidx.ink.strokes.Stroke
+import androidx.input.motionprediction.MotionEventPredictor
+import com.facebook.react.uimanager.events.NativeGestureUtil
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Takes all touches on the page. The pen draws, live and on this thread, and
+ * its points go to JavaScript once it lifts. Fingers scroll and zoom: the
+ * position is kept here, so neither depends on JavaScript.
+ *
+ * Page coordinates are those of the elements; `pageX`, `pageY` and `scale` place
+ * the page in this view, in physical pixels.
+ */
+class PenView(context: Context, appContext: AppContext) :
+  ExpoView(context, appContext), InProgressStrokesFinishedListener {
+
+  // React Native doesn't lay out the views that Ink adds
+  override val shouldUseAndroidLayout: Boolean
+    get() = true
+
+  var brushWidth = 1f
+  var pressurePen = false
+  var pageWidth = 1000f
+    set(value) {
+      field = value
+      moveTo(pageX, pageY, scale)
+    }
+  var pageHeight = 1000f
+    set(value) {
+      field = value
+      moveTo(pageX, pageY, scale)
+    }
+
+  private val onStroke by EventDispatcher<Map<String, Any>>()
+  private val onViewChange by EventDispatcher<Map<String, Any>> { 0 }
+
+  private val density = resources.displayMetrics.density
+  private val ink = InProgressStrokesView(context)
+  private val frames = FrameTimes(this)
+
+  init {
+    ink.addFinishedStrokesListener(this)
+    addView(ink, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    ink.eagerInit()
+    frames.start(appContext.currentActivity?.window)
+  }
+
+  override fun onDetachedFromWindow() {
+    stopFling()
+    frames.stop()
+    super.onDetachedFromWindow()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    moveTo(pageX, pageY, if (scale == 0f) density else scale)
+  }
+
+  // --- input -----------------------------------------------------------------
+
+  override fun onInterceptTouchEvent(event: MotionEvent) = true
+
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    val index = event.actionIndex
+    val isCanceled = event.flags and MotionEvent.FLAG_CANCELED != 0
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+        // keeps React Native from sending every move to JavaScript
+        NativeGestureUtil.notifyNativeGestureStarted(this, event)
+        if (isPen(event, index)) startStroke(event, index) else startTouch(event, index)
+      }
+      MotionEvent.ACTION_MOVE -> {
+        val pen = penIndex(event)
+        if (pen >= 0) extendStroke(event, pen)
+        moveTouches(event)
+      }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+        if (isPen(event, index)) {
+          if (isCanceled) cancelStroke(event) else finishStroke(event, index)
+        } else {
+          endTouch(event.getPointerId(index), isCanceled)
+        }
+      // (the pen and the fingers can be separate streams of events)
+      MotionEvent.ACTION_CANCEL ->
+        for (i in 0 until event.pointerCount) {
+          if (isPen(event, i)) cancelStroke(event) else endTouch(event.getPointerId(i), true)
+        }
+    }
+    return true
+  }
+
+  private fun isPen(event: MotionEvent, index: Int): Boolean {
+    val type = event.getToolType(index)
+    return type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
+  }
+
+  private fun penIndex(event: MotionEvent): Int {
+    for (i in 0 until event.pointerCount) {
+      if (isPen(event, i)) return i
+    }
+    return -1
+  }
+
+  // --- pen -------------------------------------------------------------------
+
+  private val predictor = MotionEventPredictor.newInstance(this)
+  private var penDown = false
+  private var isErasing = false
+  /** the live stroke; none while erasing */
+  private var liveStroke: InProgressStrokeId? = null
+
+  /** x, y and pressure of each point of the stroke, in page coordinates */
+  private var points = DoubleArray(3 * 1024)
+  private var pointsSize = 0
+
+  private var lastStroke = 0
+  /** strokes that JavaScript hasn't drawn yet */
+  private val handedOver = HashMap<Int, InProgressStrokeId>()
+  /** strokes that JavaScript has drawn, and Ink may still show */
+  private val released = HashSet<InProgressStrokeId>()
+
+  private var penStrokes = 0
+  private var canceledStrokes = 0
+  private var penPoints = 0
+
+  private fun startStroke(event: MotionEvent, index: Int) {
+    stopFling()
+    // what is touching the screen now is a palm, until it lifts
+    ignoredTouches += touches
+    touches.clear()
+    setMoving(false)
+
+    requestUnbufferedDispatch(event)
+    predictor.record(event)
+    penDown = true
+    isErasing = event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+    pointsSize = 0
+    addPoints(event, index)
+    if (!isErasing) {
+      val toPage = Matrix()
+      toPage.setTranslate(-pageX, -pageY)
+      toPage.postScale(1 / scale, 1 / scale)
+      val family = if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker()
+      val brush = Brush.createWithColorIntArgb(family, INK_COLOR, brushWidth, 0.1f / scale)
+      liveStroke = ink.startStroke(event, event.getPointerId(index), brush, toPage)
+    }
+  }
+
+  private fun extendStroke(event: MotionEvent, index: Int) {
+    if (!penDown) return
+    predictor.record(event)
+    addPoints(event, index)
+    liveStroke?.let {
+      val prediction = predictor.predict()
+      ink.addToStroke(event, event.getPointerId(index), it, prediction)
+      prediction?.recycle()
+    }
+  }
+
+  private fun finishStroke(event: MotionEvent, index: Int) {
+    if (!penDown) return
+    predictor.record(event)
+    addPoints(event, index)
+    penDown = false
+    val id = ++lastStroke
+    liveStroke?.let {
+      ink.finishStroke(event, event.getPointerId(index), it)
+      handedOver[id] = it
+      penStrokes++
+      penPoints += pointsSize / 3
+    }
+    liveStroke = null
+    onStroke(mapOf("id" to id, "points" to points.copyOf(pointsSize), "erase" to isErasing))
+  }
+
+  private fun cancelStroke(event: MotionEvent) {
+    if (!penDown) return
+    predictor.record(event)
+    penDown = false
+    liveStroke?.let {
+      ink.cancelStroke(it, event)
+      canceledStrokes++
+    }
+    liveStroke = null
+  }
+
+  /** adds all points of the event, also those between two frames */
+  private fun addPoints(event: MotionEvent, index: Int) {
+    for (i in 0 until event.historySize) {
+      addPoint(
+        event.getHistoricalX(index, i),
+        event.getHistoricalY(index, i),
+        event.getHistoricalPressure(index, i)
+      )
+    }
+    addPoint(event.getX(index), event.getY(index), event.getPressure(index))
+  }
+
+  private fun addPoint(viewX: Float, viewY: Float, pressure: Float) {
+    if (pointsSize == points.size) points = points.copyOf(2 * pointsSize)
+    points[pointsSize++] = ((viewX - pageX) / scale).toDouble()
+    points[pointsSize++] = ((viewY - pageY) / scale).toDouble()
+    points[pointsSize++] = pressure.toDouble()
+  }
+
+  /** To be called once JavaScript has drawn the stroke. */
+  fun release(id: Int) {
+    // shortcut: a fixed delay until Skia's frame is on the screen. Both copies
+    // show meanwhile, so it can only be too short; wait for the frame if the
+    // ink blinks.
+    postDelayed({
+      handedOver.remove(id)?.let {
+        released += it
+        removeReleased()
+      }
+    }, 100)
+  }
+
+  // Ink finishes strokes in groups, so this can come after `release`
+  override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) = removeReleased()
+
+  private fun removeReleased() {
+    val strokes = released intersect ink.getFinishedStrokes().keys
+    if (strokes.isEmpty()) return
+    ink.removeFinishedStrokes(strokes)
+    released -= strokes
+  }
+
+  // --- fingers ---------------------------------------------------------------
+
+  private class Touch(val x: Float, val y: Float, val spread: Float)
+
+  private var pageX = 0f
+  private var pageY = 0f
+  private var scale = 0f
+  private var isMoving = false
+
+  /** ids of the touches that scroll and zoom */
+  private val touches = LinkedHashSet<Int>()
+  /** ids of the touches to ignore until they lift */
+  private val ignoredTouches = HashSet<Int>()
+  private var lastTouch: Touch? = null
+  private var hasZoomed = false
+  private var startPosition = floatArrayOf(0f, 0f, 0f)
+
+  private val scroller = OverScroller(context)
+  private val velocity = VelocityTracker.obtain()
+  private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+  private fun startTouch(event: MotionEvent, index: Int) {
+    val id = event.getPointerId(index)
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      touches.clear()
+      ignoredTouches.clear()
+    }
+    if (penDown) {
+      ignoredTouches += id
+      return
+    }
+    stopFling()
+    if (touches.isEmpty()) {
+      velocity.clear()
+      hasZoomed = false
+      startPosition = floatArrayOf(pageX, pageY, scale)
+    }
+    touches += id
+    lastTouch = null
+  }
+
+  private fun moveTouches(event: MotionEvent) {
+    val indices = touches.map { event.findPointerIndex(it) }
+    if (indices.isEmpty() || indices.any { it < 0 || isPen(event, it) }) return
+    velocity.addMovement(event)
+
+    val centerX = indices.map { event.getX(it) }.average().toFloat()
+    val centerY = indices.map { event.getY(it) }.average().toFloat()
+    val spread = indices.map { hypot(event.getX(it) - centerX, event.getY(it) - centerY) }
+      .average().toFloat()
+    val touch = Touch(centerX, centerY, spread)
+    val last = lastTouch
+    if (last == null) {
+      lastTouch = touch
+      return
+    }
+    if (!isMoving) {
+      val moved = hypot(centerX - last.x, centerY - last.y)
+      if (indices.size == 1 && moved < touchSlop) return
+      setMoving(true)
+      lastTouch = touch
+      return
+    }
+    lastTouch = touch
+    val zoom = if (indices.size > 1 && last.spread > 0) spread / last.spread else 1f
+    if (indices.size > 1) hasZoomed = true
+    val newScale = limitScale(scale * zoom)
+    // the point of the page under the fingers stays there
+    moveTo(
+      centerX - (last.x - pageX) * newScale / scale,
+      centerY - (last.y - pageY) * newScale / scale,
+      newScale
+    )
+  }
+
+  private fun endTouch(id: Int, isCanceled: Boolean) {
+    if (ignoredTouches.remove(id) || !touches.remove(id)) return
+    lastTouch = null
+    if (isCanceled) {
+      // Android took it for a palm
+      moveTo(startPosition[0], startPosition[1], startPosition[2])
+    }
+    if (touches.isNotEmpty() || !isMoving) return
+    if (isCanceled || hasZoomed) {
+      setMoving(false)
+      return
+    }
+    velocity.computeCurrentVelocity(1000)
+    scroller.fling(
+      pageX.toInt(), pageY.toInt(),
+      velocity.getXVelocity(id).toInt(), velocity.getYVelocity(id).toInt(),
+      minX().toInt(), maxX().toInt(), minY().toInt(), 0
+    )
+    frames.isRecording = true
+    postOnAnimation(flingStep)
+  }
+
+  private val flingStep = object : Runnable {
+    override fun run() {
+      if (scroller.computeScrollOffset()) {
+        moveTo(scroller.currX.toFloat(), scroller.currY.toFloat(), scale)
+        postOnAnimation(this)
+      } else {
+        stopFling()
+        setMoving(false)
+      }
+    }
+  }
+
+  private fun stopFling() {
+    removeCallbacks(flingStep)
+    scroller.forceFinished(true)
+    frames.isRecording = false
+  }
+
+  private fun setMoving(value: Boolean) {
+    if (isMoving == value) return
+    isMoving = value
+    sendPosition()
+  }
+
+  private fun minX() = min(width - pageWidth * scale, maxX())
+
+  // a page narrower than the view is centered
+  private fun maxX() = max((width - pageWidth * scale) / 2, 0f)
+
+  private fun minY() = min(height - pageHeight * scale, 0f)
+
+  private fun limitScale(value: Float) =
+    value.coerceIn(min(width / pageWidth, density), MAX_ZOOM * density)
+
+  private fun moveTo(newX: Float, newY: Float, newScale: Float) {
+    if (width == 0 || height == 0 || newScale == 0f) return
+    scale = limitScale(newScale)
+    pageX = newX.coerceIn(minX(), maxX())
+    pageY = newY.coerceIn(minY(), 0f)
+    sendPosition()
+  }
+
+  private fun sendPosition() =
+    onViewChange(
+      mapOf(
+        "x" to pageX / density,
+        "y" to pageY / density,
+        "scale" to scale / density,
+        "isMoving" to isMoving
+      )
+    )
+
+  // --- test panel ------------------------------------------------------------
+
+  fun stats(): Map<String, Any> = mapOf<String, Any>(
+    "strokes" to penStrokes,
+    "canceled" to canceledStrokes,
+    "points" to penPoints
+  ) + frames.stats()
+
+  fun resetStats() {
+    penStrokes = 0
+    canceledStrokes = 0
+    penPoints = 0
+    frames.reset()
+  }
+
+  private companion object {
+    const val INK_COLOR = Color.BLACK or 0x1e1e1e
+    const val MAX_ZOOM = 10f
+  }
+}

@@ -1,0 +1,54 @@
+import { requireNativeModule, requireNativeView } from "expo";
+
+import type { Ref } from "react";
+import type { NativeSyntheticEvent, ViewProps } from "react-native";
+
+export type PenStroke = {
+  id: number;
+  /** x, y and pressure of each point, in page coordinates */
+  points: number[];
+  /** made with the eraser end of the pen */
+  erase: boolean;
+};
+
+/** where the page is in the view, in dp */
+export type PagePosition = {
+  x: number;
+  y: number;
+  scale: number;
+  isMoving: boolean;
+};
+
+export type PenStats = {
+  strokes: number;
+  canceled: number;
+  points: number;
+  framesDrawn: number;
+  framesMissed: number;
+  worstGapMs: number;
+  refreshRate: number;
+};
+
+export type PenViewRef = {
+  /** To be called once a stroke is drawn, so that the pen's copy goes away. */
+  release(strokeId: number): Promise<void>;
+  stats(): Promise<PenStats>;
+  resetStats(): Promise<void>;
+};
+
+export const PenView = requireNativeView<
+  ViewProps & {
+    ref?: Ref<PenViewRef>;
+    brushWidth: number;
+    pressurePen: boolean;
+    pageWidth: number;
+    pageHeight: number;
+    onStroke: (event: NativeSyntheticEvent<PenStroke>) => void;
+    /** only for a worklet: it's sent for every frame of a movement */
+    onViewChange?: (event: PagePosition) => void;
+  }
+>("Pen");
+
+/** memory of the app in MB */
+export const getMemory = (): Promise<{ total: number; graphics: number }> =>
+  requireNativeModule("Pen").memory();
