@@ -9,7 +9,8 @@ link() {
   adb shell am start -W -a android.intent.action.VIEW -d "$1" "$APP_ID" > /dev/null
   sleep 5
 }
-swipe() { adb shell input swipe "$@" 300; }
+# only the pen draws: fingers pan and zoom
+swipe() { adb shell input stylus swipe "$@" 300; }
 
 shot 01-launch
 
@@ -21,15 +22,20 @@ link excalli://demo/gallery
 shot 02-gallery
 
 link excalli://demo/blank
+# the size the screen really has now, as a fraction of it per point (percent)
+size=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
+w=${size%x*}; h=${size#*x}
+w=${w:-1920}; h=${h:-1920}
+p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
 # zigzag, then a box
-swipe 400 600 700 1000
-swipe 700 1000 1000 600
-swipe 1000 600 1300 1000
-swipe 1600 600 2200 600
-swipe 2200 600 2200 1200
-swipe 2200 1200 1600 1200
-swipe 1600 1200 1600 600
-adb shell input tap 1400 1500
+swipe $(p 20 30) $(p 30 50)
+swipe $(p 30 50) $(p 40 30)
+swipe $(p 40 30) $(p 50 50)
+swipe $(p 55 30) $(p 70 30)
+swipe $(p 70 30) $(p 70 60)
+swipe $(p 70 60) $(p 55 60)
+swipe $(p 55 60) $(p 55 30)
+adb shell input stylus tap $(p 40 75)
 sleep 2
 shot 03-blank-drawn
 
