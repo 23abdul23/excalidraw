@@ -7,7 +7,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Canvas, createPicture, Picture } from "react-native-skia";
 
-import type { SkImage } from "react-native-skia";
+import type { SkImage, SkPicture } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { THEME } from "@excalidraw/common";
@@ -20,7 +20,16 @@ import { reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
 import { decodeImage } from "./render/images";
-import { getSelectionBox, select } from "./selection";
+import {
+  getFrame,
+  getHandleAt,
+  getHandles,
+  getSelectionBox,
+  isInBoxes,
+  select,
+  TAP_SLOP,
+  withLabels,
+} from "./selection";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
 import {
@@ -40,6 +49,7 @@ import {
 import { TestPanel } from "./TestPanel";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { Toolbar } from "./Toolbar";
+import { moveSelected, transformSelected } from "./transform";
 
 import type {
   PagePosition,
@@ -49,12 +59,26 @@ import type {
 } from "../modules/pen";
 import type { SaveStatus } from "./noteEditor";
 import type { Layer, PageItem } from "./pageCache";
-import type { SelectionDrag } from "./render/drawSelection";
+import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
+
+/** A function that stays the same and calls the latest `callback`: worklets
+ * keep the functions they were made with. */
+const useStable = <Args extends unknown[]>(
+  callback: (...args: Args) => void,
+) => {
+  const latest = useRef(callback);
+  latest.current = callback;
+  return useState(
+    () =>
+      (...args: Args) =>
+        latest.current(...args),
+  )[0];
+};
 
 const WARNINGS: Partial<Record<SaveStatus, string>> = {
   failed: "Not saved! Keep the app open: it tries again.",
@@ -83,6 +107,8 @@ export const Editor = ({
     ...DEFAULT_PEN,
     kind: startTool,
     isAdding: false,
+    keepRatio: false,
+    fromCenter: false,
   });
   const [isTesting, setIsTesting] = useState(false);
   const [hasPressure, setHasPressure] = useState(false);
@@ -98,6 +124,12 @@ export const Editor = ({
   const topBand = useSharedValue(0);
   const selectionBoxes = useSharedValue<SelectionBox[]>([]);
   const selectionDrag = useSharedValue<SelectionDrag | null>(null);
+  const selectionMove = useSharedValue<SelectionMove | null>(null);
+  // (for the worklet)
+  const keepRatio = useSharedValue(false);
+  const fromCenter = useSharedValue(false);
+  /** how the selected elements look, to move them */
+  const selectionPictures = useSharedValue<SkPicture[]>([]);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   const layers = useSharedValue<Layer[]>([]);
 
@@ -202,6 +234,13 @@ export const Editor = ({
     }
   };
 
+  /** bottom to top */
+  const getShownElements = () =>
+    editor.getIds().flatMap((id) => {
+      const element = editor.getElement(id);
+      return element ? [element] : [];
+    });
+
   /** Selects these elements, of those still there. */
   const setSelection = (ids: Iterable<string>) => {
     const elementsMap = editor.getElementsMap();
@@ -212,6 +251,13 @@ export const Editor = ({
     selectedIds.current = new Set(elements.map(({ id }) => id));
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
+    );
+    selectionPictures.value = withLabels(elements, (id) =>
+      editor.getElement(id),
+    ).flatMap((element) =>
+      canDraw(element)
+        ? [toPageItem(element, elementsMap, images.current, theme).picture]
+        : [],
     );
   };
 
@@ -228,6 +274,8 @@ export const Editor = ({
   );
 
   const changeTool = (newTool: Tool) => {
+    keepRatio.value = newTool.keepRatio;
+    fromCenter.value = newTool.fromCenter;
     if (newTool.kind !== "select") {
       setSelection([]);
     }
@@ -240,12 +288,8 @@ export const Editor = ({
     isFinger: boolean,
     isSideButton: boolean,
   ) => {
-    const elements = editor.getIds().flatMap((id) => {
-      const element = editor.getElement(id);
-      return element ? [element] : [];
-    });
     setSelection(
-      select(elements, start, end, {
+      select(getShownElements(), start, end, {
         zoom: position.value.scale,
         isFinger,
         selectedIds: selectedIds.current,
@@ -253,13 +297,76 @@ export const Editor = ({
       }),
     );
   };
-  // (the worklet keeps the function it was made with)
-  const onSelectNow = useRef(onSelect);
-  onSelectNow.current = onSelect;
-  const [selectOnRN] = useState(
-    () =>
-      (...args: Parameters<typeof onSelect>) =>
-        onSelectNow.current(...args),
+  const selectOnRN = useStable(onSelect);
+
+  /** ids of the elements that the selection shows while they're moved */
+  const hidden = useRef<string[]>([]);
+
+  // the selection draws them while they move, the arrows bound to them
+  // aren't shown until they're moved
+  const hideMoved = useStable(() => {
+    hidden.current = moveSelected(
+      getShownElements(),
+      selectedIds.current,
+      1,
+      0,
+    ).map(({ id }) => id);
+    const items = hidden.current.flatMap((id) => {
+      const old = shown.current.get(id);
+      shown.current.delete(id);
+      return old ? [old.item] : [];
+    });
+    cache.remove(items);
+  });
+
+  const finishMove = useStable(
+    (
+      handle: SelectionMove["handle"],
+      start: { x: number; y: number },
+      point: { x: number; y: number },
+      frame: SelectionBox,
+      isSideButton: boolean,
+      isCanceled: boolean,
+    ) => {
+      const isTap =
+        isCanceled ||
+        Math.hypot(point.x - start.x, point.y - start.y) *
+          position.value.scale <
+          TAP_SLOP;
+      const elements = getShownElements();
+      const ids = selectedIds.current;
+      if (isTap) {
+        update(hidden.current);
+      } else {
+        editor
+          .transform(
+            handle === "move"
+              ? moveSelected(
+                  elements,
+                  ids,
+                  point.x - start.x,
+                  point.y - start.y,
+                )
+              : transformSelected(
+                  elements,
+                  ids,
+                  handle,
+                  point,
+                  {
+                    x: (frame[0] + frame[2]) / 2,
+                    y: (frame[1] + frame[3]) / 2,
+                  },
+                  { keepRatio: tool.keepRatio, fromCenter: tool.fromCenter },
+                ),
+          )
+          ?.catch(reportError);
+      }
+      selectionMove.value = null;
+      // a tap in the selection selects what is there
+      if (isTap && !isCanceled && handle === "move") {
+        onSelect(start, start, false, isSideButton);
+      }
+    },
   );
 
   // a few at a time, so that writing is possible meanwhile
@@ -348,8 +455,52 @@ export const Editor = ({
       "worklet";
       try {
         const drag = selectionDrag.value;
-        if (phase === "down") {
+        const move = selectionMove.value;
+        const { scale } = position.value;
+        const boxes = selectionBoxes.value;
+        const frame = getFrame(boxes);
+        const handle =
+          phase === "down" && frame
+            ? getHandleAt(
+                getHandles(frame, scale, boxes.length > 1),
+                x,
+                y,
+                scale,
+              )
+            : null;
+        if (
+          phase === "down" &&
+          !move &&
+          frame &&
+          (handle || isInBoxes(boxes, x, y, 12 / scale))
+        ) {
+          selectionMove.value = {
+            handle: handle ?? "move",
+            start: { x, y },
+            point: { x, y },
+            frame,
+            keepRatio: keepRatio.value,
+            fromCenter: fromCenter.value,
+            pictures: selectionPictures.value,
+          };
+          scheduleOnRN(hideMoved);
+        } else if (phase === "down") {
           selectionDrag.value = { x0: x, y0: y, x1: x, y1: y };
+        } else if (move && phase !== "tap") {
+          const point = phase === "cancel" ? move.start : { x, y };
+          selectionMove.value = { ...move, point };
+          if (phase !== "move") {
+            // it goes once JavaScript has changed them
+            scheduleOnRN(
+              finishMove,
+              move.handle,
+              move.start,
+              point,
+              move.frame,
+              isSideButton,
+              phase === "cancel",
+            );
+          }
         } else if (phase === "move" && drag) {
           selectionDrag.value = { ...drag, x1: x, y1: y };
         } else if (phase === "up" && drag) {
@@ -386,6 +537,7 @@ export const Editor = ({
           selectionBoxes.value,
           selectionDrag.value,
           position.value.scale,
+          selectionMove.value,
         );
       } catch (error) {
         scheduleOnRN(reportError, `drawPage: ${error}`);

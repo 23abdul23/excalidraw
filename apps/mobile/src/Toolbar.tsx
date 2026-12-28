@@ -12,6 +12,10 @@ export type Tool = Pen & {
   kind: "pen" | "eraser" | "select";
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
+  /** resizing keeps the width to height ratio (Shift on the website) */
+  keepRatio: boolean;
+  /** resizing keeps the centre (Alt on the website) */
+  fromCenter: boolean;
 };
 
 type Props = {
@@ -61,6 +65,20 @@ export const Toolbar = ({
             label="Add to selection"
             isSelected={tool.isAdding}
             onPress={() => onToolChange({ ...tool, isAdding: !tool.isAdding })}
+          />
+          <Button
+            label="Keep ratio"
+            isSelected={tool.keepRatio}
+            onPress={() =>
+              onToolChange({ ...tool, keepRatio: !tool.keepRatio })
+            }
+          />
+          <Button
+            label="From centre"
+            isSelected={tool.fromCenter}
+            onPress={() =>
+              onToolChange({ ...tool, fromCenter: !tool.fromCenter })
+            }
           />
         </View>
       )}

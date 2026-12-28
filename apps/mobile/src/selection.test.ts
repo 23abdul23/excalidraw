@@ -1,7 +1,18 @@
 import { convertToExcalidrawElements } from "@excalidraw/element";
 import { describe, expect, it } from "vitest";
 
-import { getSelectionBox, select } from "./selection";
+import {
+  getFrame,
+  getHandleAt,
+  getHandles,
+  getSelectionBox,
+  isInBoxes,
+  select,
+  withLabels,
+} from "./selection";
+import { setCustomTextMetricsProvider } from "@excalidraw/element";
+
+setCustomTextMetricsProvider({ getLineWidth: (text) => 10 * text.length });
 
 import type {
   ElementsMap,
@@ -85,5 +96,73 @@ describe("select", () => {
     expect(
       getSelectionBox(turned, new Map() as unknown as ElementsMap),
     ).toEqual([0, 0, 100, 100, 1]);
+  });
+});
+
+describe("moving", () => {
+  it("finds points in turned boxes", () => {
+    const box: [number, number, number, number, number] = [0, 0, 100, 20, 0];
+    expect(isInBoxes([box], 50, 10, 0)).toBe(true);
+    expect(isInBoxes([box], 50, 30, 0)).toBe(false);
+    expect(isInBoxes([box], 50, 30, 12)).toBe(true);
+    // turned a quarter: it stands upright around (50, 10)
+    const turned: typeof box = [0, 0, 100, 20, Math.PI / 2];
+    expect(isInBoxes([turned], 50, 50, 0)).toBe(true);
+    expect(isInBoxes([turned], 90, 10, 0)).toBe(false);
+  });
+
+  it("gives the labels of shapes", () => {
+    const [box, label] = convertToExcalidrawElements(
+      [
+        {
+          type: "rectangle",
+          id: "box",
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 100,
+          label: { text: "Hi" },
+        },
+      ],
+      { regenerateIds: false },
+    ) as NonDeletedExcalidrawElement[];
+    const moved = withLabels([box], (id) => (id === label.id ? label : null));
+    expect(moved.map(({ id }) => id)).toEqual(["box", label.id]);
+  });
+});
+
+describe("handles", () => {
+  it("frames one element by its box, several by what holds them all", () => {
+    expect(getFrame([])).toBeNull();
+    expect(getFrame([[0, 0, 10, 10, 1]])).toEqual([0, 0, 10, 10, 1]);
+    const [left, top, right, bottom, angle] = getFrame([
+      [0, 0, 10, 10, 0],
+      [20, 0, 40, 10, Math.PI / 2],
+    ])!;
+    expect([left, right, angle]).toEqual([0, 35, 0]);
+    expect(top).toBeCloseTo(-5);
+    expect(bottom).toBeCloseTo(15);
+  });
+
+  it("puts sides only on one element, and finds the handle touched", () => {
+    const frame: [number, number, number, number, number] = [0, 0, 100, 100, 0];
+    const one = getHandles(frame, 1, false);
+    expect(one.map(({ type }) => type).sort()).toEqual(
+      ["e", "n", "ne", "nw", "rotation", "s", "se", "sw", "w"].sort(),
+    );
+    expect(getHandles(frame, 1, true)).toHaveLength(5);
+    // corners are 6 dp outside, the rotation handle 36 dp above that
+    expect(getHandleAt(one, 108, 108, 1)).toBe("se");
+    expect(getHandleAt(one, 50, -42, 1)).toBe("rotation");
+    expect(getHandleAt(one, 50, 50, 1)).toBeNull();
+    // zoomed in, they are nearer on the page
+    expect(getHandleAt(getHandles(frame, 2, false), 103, 103, 2)).toBe("se");
+  });
+
+  it("turns the handles with the element", () => {
+    const handles = getHandles([0, 0, 100, 100, Math.PI], 1, false);
+    const rotation = handles.find(({ type }) => type === "rotation")!;
+    expect(rotation.x).toBeCloseTo(50);
+    expect(rotation.y).toBeCloseTo(142);
   });
 });

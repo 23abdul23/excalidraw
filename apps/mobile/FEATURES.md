@@ -17,7 +17,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] V05 Dark theme: follows the system theme; the drawing's colours inverted as on the website, dark bars. A change of the system theme shows when a note opens next
 - [x] F05 Hit testing: larger tolerance for a finger than for the pen (the engine's rules; used by selection, F06)
 - [x] F06 Selection: tap selects, drag on empty canvas draws a box, add or remove with the pen's side button or a "multi-select" toggle; tap on empty canvas deselects. Selected elements get a dashed box; the box being drawn follows the pen on the UI thread
-- [ ] F07 Move, resize, rotate: handles drawn small, touch targets at least 24 dp; "keep ratio" and "from centre" toggles replace Shift and Alt; the moving selection is drawn on the UI thread, JavaScript only on lift
+- [x] F07 Move, resize, rotate: handles drawn small, touch targets at least 24 dp; "keep ratio" and "from centre" toggles replace Shift and Alt; the moving selection is drawn on the UI thread, JavaScript only on lift. The engine moves, resizes and turns (bound arrows and labels follow); while the pen moves, the UI thread shows it by moving the elements' pictures
 - [ ] F08 Delete: trash button in the selection bar
 - [ ] F09 Undo and redo for every change: buttons; two-finger tap undoes, three-finger tap redoes
 - [ ] F13 Selection bar (properties): floating bar beside the selection, never over it; 48 dp targets

@@ -348,6 +348,42 @@ describe("NoteEditor with elements of a file", () => {
     expect(row).toEqual({ ...old, index: row.index });
   });
 
+  it("saves only what was moved over what is saved, and undoes it", async () => {
+    const old = {
+      id: "r1",
+      type: "rectangle",
+      x: 10,
+      y: 20,
+      width: 30,
+      height: 40,
+      version: 2,
+      futureField: { keep: true },
+    };
+    await openWith([old]);
+    const shown = editor.getElement("r1")!;
+    await editor.transform([{ ...shown, x: 110, y: 220, version: 99 }]);
+    const moved = getRows().find(({ id }) => id === "r1")!;
+    const { version: _, ...rest } = old;
+    expect(moved).toMatchObject({ ...rest, x: 110, y: 220 });
+    // (no defaults of the shown copy were added)
+    expect(moved).not.toHaveProperty("opacity");
+    expect(moved.version).toBeGreaterThan(2);
+    expect(editor.getElement("r1")).toMatchObject({ x: 110, y: 220 });
+
+    editor.undo();
+    await whenSaved();
+    const undone = getRows().find(({ id }) => id === "r1")!;
+    expect(undone).toMatchObject({ ...rest, x: 10, y: 20 });
+    expect(undone.version).toBeGreaterThan(moved.version);
+    editor.redo();
+    await whenSaved();
+    expect(getRows().find(({ id }) => id === "r1")).toMatchObject({ x: 110 });
+    // nothing changed, nothing to undo
+    const steps = editor.canUndo;
+    await editor.transform([editor.getElement("r1")!]);
+    expect(editor.canUndo).toBe(steps);
+  });
+
   it("knows the types that the engine can repair", async () => {
     await openWith(
       KNOWN.map((type, i) => ({

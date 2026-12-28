@@ -21,10 +21,21 @@ import type { NoteSession } from "./storage/notes";
  */
 export type SaveStatus = "saved" | "saving" | "failed" | "outvoted";
 
-/** the strokes that a step of the history has added, or erased */
-type Step = { ids: string[]; isErased: boolean };
+type Patch = Record<string, unknown>;
+
+/** what a step of the history changed of each element, and what was before */
+type Step = Map<string, { before: Patch; after: Patch }>;
 
 const RETRY_DELAY = 2000;
+
+/** kept by the saved version: they are new with every version */
+const IGNORED_KEYS = new Set(["version", "versionNonce", "updated", "seed"]);
+
+const isEqual = (a: unknown, b: unknown) =>
+  a === b ||
+  (typeof a === "object" &&
+    typeof b === "object" &&
+    JSON.stringify(a) === JSON.stringify(b));
 
 /** those that `restoreElement` keeps */
 const KNOWN_TYPES = new Set<string>([
@@ -138,7 +149,14 @@ export class NoteEditor {
       arrayToMap([element]),
     );
     this.top = element as OrderedExcalidrawElement;
-    this.addStep({ ids: [element.id], isErased: false });
+    this.addStep(
+      new Map([
+        [
+          element.id,
+          { before: { isDeleted: true }, after: { isDeleted: false } },
+        ],
+      ]),
+    );
     return this.change([this.top]);
   }
 
@@ -147,8 +165,48 @@ export class NoteEditor {
     const strokes = this.getIds().flatMap((id) => this.getStroke(id) ?? []);
     const ids = getErasedStrokes(strokes, eraser).map(({ id }) => id);
     if (ids.length) {
-      this.addStep({ ids, isErased: true });
-      this.setDeleted(ids, true);
+      const step: Step = new Map(
+        ids.map((id) => [
+          id,
+          { before: { isDeleted: false }, after: { isDeleted: true } },
+        ]),
+      );
+      this.addStep(step);
+      this.apply(step, "after");
+    }
+  }
+
+  /**
+   * Saves elements changed from how they are shown, as by moving them. Only
+   * what differs from the shown copy is written over what is saved, so that
+   * what the app doesn't know of the element stays.
+   */
+  transform(changed: readonly NonDeletedExcalidrawElement[]) {
+    const step: Step = new Map();
+    for (const element of changed) {
+      const shown = this.getElement(element.id);
+      const saved = this.elements.get(element.id);
+      if (!shown || !saved) {
+        continue;
+      }
+      const before: Patch = {};
+      const after: Patch = {};
+      for (const [key, value] of Object.entries(element)) {
+        if (
+          !IGNORED_KEYS.has(key) &&
+          !isEqual(value, shown[key as keyof typeof shown])
+        ) {
+          before[key] = saved[key as keyof typeof saved];
+          after[key] = value;
+        }
+      }
+      if (Object.keys(after).length) {
+        step.set(element.id, { before, after });
+      }
+    }
+    if (step.size) {
+      this.addStep(step);
+      return this.apply(step, "after");
     }
   }
 
@@ -156,7 +214,7 @@ export class NoteEditor {
     const step = this.undoSteps.pop();
     if (step) {
       this.redoSteps.push(step);
-      this.setDeleted(step.ids, !step.isErased);
+      this.apply(step, "before");
     }
   }
 
@@ -164,7 +222,7 @@ export class NoteEditor {
     const step = this.redoSteps.pop();
     if (step) {
       this.undoSteps.push(step);
-      this.setDeleted(step.ids, step.isErased);
+      this.apply(step, "after");
     }
   }
 
@@ -174,9 +232,11 @@ export class NoteEditor {
   }
 
   /** always makes a newer version, also to undo: the older one would lose */
-  private setDeleted(ids: string[], isDeleted: boolean) {
-    this.change(
-      ids.map((id) => newElementWith(this.elements.get(id)!, { isDeleted })),
+  private apply(step: Step, side: "before" | "after") {
+    return this.change(
+      [...step].map(([id, patches]) =>
+        newElementWith(this.elements.get(id)!, patches[side] as never),
+      ),
     );
   }
 
