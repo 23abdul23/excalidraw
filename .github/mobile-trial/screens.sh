@@ -6,7 +6,8 @@ mkdir -p screens
 
 shot() { adb exec-out screencap -p > "screens/$1.png"; }
 link() {
-  adb shell am start -W -a android.intent.action.VIEW -d "$1" "$APP_ID" > /dev/null
+  echo "$1" >> screens/links.txt
+  adb shell am start -W -a android.intent.action.VIEW -d "$1" -n "$APP_ID/.MainActivity" >> screens/links.txt 2>&1
   sleep 5
 }
 # only the pen draws: fingers pan and zoom
@@ -42,5 +43,5 @@ adb shell input stylus tap $(p 40 75)
 sleep 2
 shot 03-blank-drawn
 
-adb logcat -d -v tag | grep -E "$APP_ID|ReactNativeJS|AndroidRuntime|Excalli Trial" > screens/logcat.txt
+adb logcat -d -v tag | grep -E "$APP_ID|ReactNativeJS|AndroidRuntime|Excalli Trial|ActivityTaskManager|excalli" > screens/logcat.txt
 exit 0
