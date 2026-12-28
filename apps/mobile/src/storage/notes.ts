@@ -22,6 +22,8 @@ export type Database = Pick<
  * know. */
 export type StoredElement = { readonly [key: string]: unknown };
 
+export type StoredFile = { mimeType: string; bytes: Uint8Array };
+
 /** where the page is in the drawing; it has no height, as it grows */
 export type NotePage = { x: number; y: number; width: number };
 
@@ -236,6 +238,15 @@ export const openNotes = async (db: Database) => {
           elements: orderByFractionalIndex(
             elements,
           ) as readonly StoredElement[],
+
+          /** an image of the note, or null if it isn't stored */
+          getFile: (fileId: string) =>
+            enqueue(() =>
+              db.getAllAsync<StoredFile>(
+                "SELECT mimeType, bytes FROM files WHERE id = ?",
+                [fileId],
+              ),
+            ).then(([file]): StoredFile | null => file ?? null),
 
           /**
            * Saves changed elements in this note: all or none. To delete one,

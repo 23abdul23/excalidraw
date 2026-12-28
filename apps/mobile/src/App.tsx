@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
-import { getDemoName, openDemo } from "./demo";
+import { getDemo, openDemo } from "./demo";
 import { Editor } from "./Editor";
 import { logError } from "./errors";
 import { PAGE_WIDTH } from "./pageCache";
@@ -46,14 +46,14 @@ export const App = () => {
   // a link to a demo shows it instead of the notes, which stay untouched
   useEffect(() => {
     const showDemo = (url?: string | null) => {
-      const name = getDemoName(url);
-      if (name) {
+      const link = getDemo(url);
+      if (link) {
         getFonts().then(
-          () => setDemo({ scene: openDemo(name), key: Date.now() }),
+          () => setDemo({ scene: openDemo(link), key: Date.now() }),
           (reason) => setError(logError(reason)),
         );
       }
-      return name;
+      return link;
     };
     Linking.getInitialURL().then(
       (url) => showDemo(url) || open(),

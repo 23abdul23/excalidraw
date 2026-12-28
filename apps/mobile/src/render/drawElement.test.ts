@@ -4,11 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import { arrayToMap } from "@excalidraw/common";
 
-import { makeGallery } from "../demo";
+import { makeGallery, openDemo } from "../demo";
 
 import { canDraw, toPageItem } from "./drawElement";
+import { decodeImage } from "./images";
 
-import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  ExcalidrawImageElement,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
 import type { SkCanvas } from "react-native-skia";
 
 vi.mock("react-native", () => ({ PixelRatio: { get: () => 2 } }));
@@ -22,6 +26,19 @@ const { Skia, ClipOp } = await import("react-native-skia");
 
 const gallery = makeGallery() as NonDeletedExcalidrawElement[];
 const elementsMap = arrayToMap(gallery);
+const pictures = gallery.filter(({ type }) => type === "image") as (
+  | NonDeletedExcalidrawElement
+  | ExcalidrawImageElement
+)[] as (NonDeletedExcalidrawElement & ExcalidrawImageElement)[];
+const fileId = pictures[0].fileId!;
+const images = new Map([
+  [
+    fileId,
+    decodeImage(
+      (await openDemo({ name: "gallery", part: null }).getFile(fileId))!,
+    ),
+  ],
+]);
 
 const WIDTH = 1000;
 const HEIGHT = 1800;
@@ -60,7 +77,7 @@ describe("drawElement", () => {
   it("draws every element of the gallery, inside its bounds", async () => {
     for (const element of gallery) {
       expect(canDraw(element), element.type).toBe(true);
-      const { picture, bounds } = toPageItem(element, elementsMap);
+      const { picture, bounds } = toPageItem(element, elementsMap, images);
       const free = draw((canvas) => canvas.drawPicture(picture));
       const clipped = draw((canvas) => {
         canvas.clipRect(
@@ -120,13 +137,44 @@ describe("drawElement", () => {
     expect(await middle(solid)).toBeGreaterThan(opaque + 50);
   });
 
+  it("draws pictures cropped, flipped, and grey while missing", async () => {
+    const colorAt = async (
+      element: NonDeletedExcalidrawElement,
+      x: number,
+      y: number,
+      withImages = images,
+    ) => {
+      const { picture } = toPageItem(element, elementsMap, withImages);
+      const pixels = (await draw((canvas) =>
+        canvas.drawPicture(picture),
+      ).readPixels(element.x + x, element.y + y, {
+        width: 1,
+        height: 1,
+        alphaType: 1,
+        colorType: 4,
+      })) as Uint8Array;
+      return [...pixels.slice(0, 3)];
+    };
+    const sun = [250, 176, 5];
+    const isSun = (color: number[]) =>
+      color.every((value, i) => Math.abs(value - sun[i]) < 30);
+    const [whole, cropped, flipped] = pictures;
+    // the sun is at the top right of the picture (70, 20 of 96 x 64)
+    expect(isSun(await colorAt(whole, 105, 30))).toBe(true);
+    expect(isSun(await colorAt(cropped, 57, 30))).toBe(true);
+    const unturned = { ...flipped, angle: 0 } as typeof flipped;
+    expect(isSun(await colorAt(unturned, 144 - 105, 30))).toBe(true);
+    expect(isSun(await colorAt(unturned, 105, 30))).toBe(false);
+    expect(await colorAt(whole, 72, 48, new Map())).toEqual([231, 231, 231]);
+  });
+
   // GALLERY_PNG=/tmp/gallery.png pnpm test drawElement
   it.runIf(process.env.GALLERY_PNG)(
     "saves the gallery as a picture",
     async () => {
       const image = draw((canvas) => {
         for (const element of gallery) {
-          canvas.drawPicture(toPageItem(element, elementsMap).picture);
+          canvas.drawPicture(toPageItem(element, elementsMap, images).picture);
         }
       });
       writeFileSync(process.env.GALLERY_PNG!, await image.encodeToBytes());

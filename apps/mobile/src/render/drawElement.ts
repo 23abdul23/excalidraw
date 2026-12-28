@@ -9,6 +9,7 @@ import { PaintStyle, Skia, StrokeCap, StrokeJoin } from "react-native-skia";
 
 import { getStrokePath } from "../strokePath";
 
+import { drawImage } from "./images";
 import { drawText } from "./text";
 
 import type {
@@ -17,6 +18,7 @@ import type {
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 import type { PageItem } from "../pageCache";
+import type { Images } from "./images";
 import type { SkCanvas } from "react-native-skia";
 
 /** what the engine's rough.js copy (packages/sloppy) makes of a shape */
@@ -46,6 +48,7 @@ const SHAPES = new Set([
   "arrow",
   "freedraw",
   "text",
+  "image",
 ]);
 
 export const canDraw = (element: NonDeletedExcalidrawElement) =>
@@ -132,6 +135,7 @@ export const drawElement = (
   canvas: SkCanvas,
   element: NonDeletedExcalidrawElement,
   elementsMap: ElementsMap,
+  images: Images,
 ) => {
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
   const cx = (x1 + x2) / 2;
@@ -145,8 +149,14 @@ export const drawElement = (
   }
   canvas.translate(cx, cy);
   canvas.rotate((element.angle * 180) / Math.PI, 0, 0);
+  if (element.type === "image") {
+    // flipped (after turning, as on the website)
+    canvas.scale(element.scale[0], element.scale[1]);
+  }
   canvas.translate(element.x - cx, element.y - cy);
-  if (element.type === "freedraw") {
+  if (element.type === "image") {
+    drawImage(canvas, element, element.fileId && images.get(element.fileId));
+  } else if (element.type === "freedraw") {
     drawFreedraw(canvas, element);
   } else if (element.type === "text") {
     drawText(canvas, element);
@@ -184,6 +194,7 @@ const getMargin = (element: NonDeletedExcalidrawElement) => {
 export const toPageItem = (
   element: NonDeletedExcalidrawElement,
   elementsMap: ElementsMap,
+  images: Images = new Map(),
 ): PageItem => {
   const [left, top, right, bottom] = getElementBounds(element, elementsMap);
   const margin = getMargin(element);
@@ -205,6 +216,7 @@ export const toPageItem = (
     ),
     element,
     elementsMap,
+    images,
   );
   return {
     picture: recorder.finishRecordingAsPicture(),

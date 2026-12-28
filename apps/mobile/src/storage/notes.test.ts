@@ -264,6 +264,20 @@ describe("a new note from a file", () => {
   });
 });
 
+describe("files", () => {
+  it("gives the bytes of a stored image, or null", async () => {
+    const noteId = await notes.createNote("", PAGE);
+    sqlite
+      .prepare("INSERT INTO files VALUES (?, ?, ?, ?)")
+      .run("f1", "image/png", 1, new Uint8Array([1, 2, 3]));
+    const { getFile } = await notes.openNote(noteId);
+    const file = await getFile("f1");
+    expect(file?.mimeType).toBe("image/png");
+    expect([...file!.bytes]).toEqual([1, 2, 3]);
+    expect(await getFile("f2")).toBeNull();
+  });
+});
+
 describe("notes that aren't there", () => {
   it("can't be opened, binned or restored", async () => {
     await expect(notes.openNote("none")).rejects.toThrow("no note none");

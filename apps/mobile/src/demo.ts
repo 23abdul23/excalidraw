@@ -1,8 +1,14 @@
-import { COLOR_PALETTE, FONT_FAMILY, ROUNDNESS } from "@excalidraw/common";
+import {
+  COLOR_PALETTE,
+  FONT_FAMILY,
+  MIME_TYPES,
+  ROUNDNESS,
+} from "@excalidraw/common";
 import {
   convertToExcalidrawElements,
   newArrowElement,
   newElement,
+  newImageElement,
   newLinearElement,
   syncInvalidIndices,
 } from "@excalidraw/element";
@@ -13,6 +19,7 @@ import { strokeToElement } from "./strokes";
 import type {
   Arrowhead,
   ExcalidrawElement,
+  FileId,
   FillStyle,
   StrokeStyle,
 } from "@excalidraw/element/types";
@@ -23,12 +30,32 @@ import type { NoteSession } from "./storage/notes";
  * Scenes that the links `excalli://demo/<name>` open, for screenshots on the
  * emulator. They are never saved.
  */
-export type DemoName = "gallery" | "blank";
+export type Demo = { name: "gallery" | "blank"; part: number | null };
 
-export const getDemoName = (url?: string | null): DemoName | null => {
-  const match = url && /^excalli:\/\/demo\/(gallery|blank)\/?$/.exec(url);
-  return match ? (match[1] as DemoName) : null;
+/** `excalli://demo/gallery`, or one part of it that fits on a screen:
+ * `excalli://demo/gallery?part=2` */
+export const getDemo = (url?: string | null): Demo | null => {
+  const match =
+    url && /^excalli:\/\/demo\/(gallery|blank)\/?(?:\?part=(\d+))?$/.exec(url);
+  return match
+    ? {
+        name: match[1] as Demo["name"],
+        part: match[2] ? Number(match[2]) : null,
+      }
+    : null;
 };
+
+/** where the parts of the gallery begin, from the top */
+const PARTS = [0, 740, 1300];
+
+/** a small picture, made with Skia: sky, sun, hills and a red frame */
+const PICTURE_ID = "demo-picture" as FileId;
+const PICTURE = Uint8Array.from(
+  atob(
+    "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",
+  ),
+  (char) => char.charCodeAt(0),
+);
 
 const FILLS: FillStyle[] = ["hachure", "cross-hatch", "solid", "zigzag"];
 const STROKES: StrokeStyle[] = ["solid", "dashed", "dotted"];
@@ -252,6 +279,38 @@ export const makeGallery = (): ExcalidrawElement[] => {
       },
     ]),
   );
+  // a picture: whole, cropped with round corners, flipped and turned
+  const picture = {
+    type: "image" as const,
+    fileId: PICTURE_ID,
+    status: "saved" as const,
+    y: 1640,
+    width: 144,
+    height: 96,
+  };
+  elements.push(
+    newImageElement({ ...picture, x: 380 }),
+    newImageElement({
+      ...picture,
+      x: 560,
+      width: 96,
+      roundness: { type: ROUNDNESS.ADAPTIVE_RADIUS },
+      crop: {
+        x: 32,
+        y: 0,
+        width: 64,
+        height: 64,
+        naturalWidth: 96,
+        naturalHeight: 64,
+      },
+    }),
+    newImageElement({
+      ...picture,
+      x: 700,
+      scale: [-1, 1],
+      angle: (Math.PI / 12) as ExcalidrawElement["angle"],
+    }),
+  );
 
   // the same look in every screenshot
   return syncInvalidIndices(
@@ -259,10 +318,25 @@ export const makeGallery = (): ExcalidrawElement[] => {
   );
 };
 
-/** A note that is never saved. */
-export const openDemo = (
-  name: DemoName,
-): Pick<NoteSession, "elements" | "save"> => ({
-  elements: name === "gallery" ? makeGallery() : [],
-  save: async () => [],
-});
+/** A note that is never saved. A part of the gallery is moved to the top. */
+export const openDemo = ({
+  name,
+  part,
+}: Demo): Pick<NoteSession, "elements" | "save" | "getFile"> => {
+  let elements = name === "gallery" ? makeGallery() : [];
+  if (part !== null) {
+    const top = PARTS[part - 1] ?? Infinity;
+    const bottom = PARTS[part] ?? Infinity;
+    elements = elements
+      .filter(({ y }) => y >= top && y < bottom)
+      .map((element) => ({ ...element, y: element.y - top }));
+  }
+  return {
+    elements,
+    save: async () => [],
+    getFile: async (fileId) =>
+      fileId === PICTURE_ID
+        ? { mimeType: MIME_TYPES.png, bytes: PICTURE }
+        : null,
+  };
+};

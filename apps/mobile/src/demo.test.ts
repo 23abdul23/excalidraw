@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getDemoName, makeGallery, openDemo } from "./demo";
+import { getDemo, makeGallery, openDemo } from "./demo";
 
 vi.mock("react-native-skia", () =>
   import("./testing/skia").then((skia) => skia.loadSkia()),
@@ -10,18 +10,49 @@ await (await import("./testing/skia")).loadFonts();
 
 describe("demo scenes", () => {
   it("opens only for the demo links", () => {
-    expect(getDemoName("excalli://demo/gallery")).toBe("gallery");
-    expect(getDemoName("excalli://demo/blank/")).toBe("blank");
-    expect(getDemoName("excalli://demo/other")).toBeNull();
-    expect(getDemoName("https://demo/gallery")).toBeNull();
-    expect(getDemoName(null)).toBeNull();
-    expect(getDemoName(undefined)).toBeNull();
+    expect(getDemo("excalli://demo/gallery")).toEqual({
+      name: "gallery",
+      part: null,
+    });
+    expect(getDemo("excalli://demo/blank/")).toEqual({
+      name: "blank",
+      part: null,
+    });
+    expect(getDemo("excalli://demo/gallery?part=2")).toEqual({
+      name: "gallery",
+      part: 2,
+    });
+    expect(getDemo("excalli://demo/other")).toBeNull();
+    expect(getDemo("https://demo/gallery")).toBeNull();
+    expect(getDemo(null)).toBeNull();
+    expect(getDemo(undefined)).toBeNull();
   });
 
-  it("saves nothing", async () => {
-    const { elements, save } = openDemo("blank");
-    expect(elements).toEqual([]);
-    expect(await save(makeGallery() as never)).toEqual([]);
+  it("saves nothing, and has its picture", async () => {
+    const blank = openDemo({ name: "blank", part: null });
+    expect(blank.elements).toEqual([]);
+    expect(await blank.save(makeGallery() as never)).toEqual([]);
+    const gallery = openDemo({ name: "gallery", part: null });
+    const fileIds = gallery.elements.flatMap(({ fileId }) =>
+      typeof fileId === "string" ? [fileId] : [],
+    );
+    expect(fileIds).toHaveLength(3);
+    const file = await gallery.getFile(fileIds[0]);
+    expect(file?.mimeType).toBe("image/png");
+    expect(file?.bytes.length).toBeGreaterThan(1000);
+    expect(await gallery.getFile("other")).toBeNull();
+  });
+
+  it("splits the gallery into parts, each from the top", () => {
+    const whole = openDemo({ name: "gallery", part: null }).elements;
+    const parts = [1, 2, 3].map(
+      (part) => openDemo({ name: "gallery", part }).elements,
+    );
+    expect(parts.flat()).toHaveLength(whole.length);
+    for (const part of parts) {
+      expect(Math.min(...part.map(({ y }) => y as number))).toBeLessThan(60);
+    }
+    expect(openDemo({ name: "gallery", part: 4 }).elements).toEqual([]);
   });
 
   it("looks the same every time, in order", () => {
@@ -44,6 +75,7 @@ describe("demo scenes", () => {
         "arrow",
         "freedraw",
         "text",
+        "image",
       ]),
     );
   });

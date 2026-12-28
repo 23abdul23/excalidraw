@@ -6,6 +6,8 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { Canvas, createPicture, Picture } from "react-native-skia";
+
+import type { SkImage } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
@@ -14,6 +16,7 @@ import { PenView } from "../modules/pen";
 
 import { reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
+import { decodeImage } from "./render/images";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
 import { BAND_HEIGHT, drawPage, PAGE_WIDTH, PageCache } from "./pageCache";
@@ -45,7 +48,7 @@ const WARNINGS: Partial<Record<SaveStatus, string>> = {
 export const Editor = ({
   note,
 }: {
-  note: Pick<NoteSession, "elements" | "save">;
+  note: Pick<NoteSession, "elements" | "save" | "getFile">;
 }) => {
   const penRef = useRef<PenViewRef>(null);
   const [tool, setTool] = useState<Tool>({ ...DEFAULT_PEN, isEraser: false });
@@ -72,8 +75,18 @@ export const Editor = ({
 
   /** what is on the page, and the version of the element it shows */
   const shown = useRef(
-    new Map<string, { item: PageItem; element: NonDeletedExcalidrawElement }>(),
+    new Map<
+      string,
+      {
+        item: PageItem;
+        element: NonDeletedExcalidrawElement;
+        image: SkImage | null | undefined;
+      }
+    >(),
   );
+  /** decoded images, by file id; loaded once an element needs them */
+  const images = useRef(new Map<string, SkImage | null>());
+  const loadingImages = useRef(new Set<string>());
   /** strokes of the test panel, which are never saved */
   const generated = useRef<PageItem[]>([]);
   const received = useRef({ strokes: 0, points: 0 });
@@ -94,6 +107,27 @@ export const Editor = ({
 
   const [, refresh] = useReducer((count: number) => count + 1, 0);
 
+  /** Loads the image of a file, then draws the elements that show it. */
+  const loadImage = (fileId: string) => {
+    if (loadingImages.current.has(fileId)) {
+      return;
+    }
+    loadingImages.current.add(fileId);
+    note
+      .getFile(fileId)
+      .then((file) => {
+        images.current.set(fileId, file && decodeImage(file));
+        update(
+          editor.getIds().filter((id) => {
+            const element = editor.getElement(id);
+            return element?.type === "image" && element.fileId === fileId;
+          }),
+        );
+      })
+      .catch(reportError)
+      .finally(() => loadingImages.current.delete(fileId));
+  };
+
   /** Makes the page show these elements as they are now. */
   const update = (ids: string[]) => {
     const added: PageItem[] = [];
@@ -101,7 +135,12 @@ export const Editor = ({
     for (const id of ids) {
       const element = editor.getElement(id);
       const old = shown.current.get(id);
-      if (old?.element === element) {
+      const fileId = element?.type === "image" ? element.fileId : null;
+      if (fileId && !images.current.has(fileId)) {
+        loadImage(fileId);
+      }
+      const image = fileId ? images.current.get(fileId) : undefined;
+      if (old?.element === element && old.image === image) {
         continue;
       }
       if (old) {
@@ -109,8 +148,12 @@ export const Editor = ({
         removed.push(old.item);
       }
       if (element && canDraw(element)) {
-        const item = toPageItem(element, editor.getElementsMap());
-        shown.current.set(id, { item, element });
+        const item = toPageItem(
+          element,
+          editor.getElementsMap(),
+          images.current,
+        );
+        shown.current.set(id, { item, element, image });
         added.push(item);
       }
     }
