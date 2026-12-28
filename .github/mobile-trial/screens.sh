@@ -43,6 +43,9 @@ shot 05-select-open
 adb shell input stylus tap $(g 30 75)
 sleep 1
 shot 05-select-tap
+adb shell input stylus swipe $(g 120 75) $(g 120 330) 600
+sleep 1
+shot 05-select-moved
 adb shell input stylus swipe $(g 10 10) $(g 470 250) 600
 sleep 1
 shot 05-select-box
