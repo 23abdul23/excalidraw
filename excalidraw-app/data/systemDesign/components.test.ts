@@ -1,5 +1,4 @@
 import {
-  getCommonBounds,
   getHoveredElementForBinding,
   isBindableElement,
   isImageElement,
@@ -31,6 +30,27 @@ const bindable = (elements: ReturnType<typeof createComponentElements>) =>
   elements.filter(
     (element) => isBindableElement(element) && !isImageElement(element),
   );
+
+/**
+ * Bounds of the shapes as defined. `getCommonBounds` measures the hand-drawn
+ * outline of lines instead, which differs with every element's random seed.
+ */
+const getExactBounds = (
+  elements: ReturnType<typeof createComponentElements>,
+) => {
+  const points = elements.flatMap((element) =>
+    (isLineElement(element)
+      ? element.points
+      : [
+          [0, 0],
+          [element.width, element.height],
+        ]
+    ).map(([x, y]) => [element.x + x, element.y + y]),
+  );
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
 
 const LOGO_IDS = ["mysql", "redis"] as const;
 
@@ -111,7 +131,7 @@ describe("system design components", () => {
       const { width, height } = SYSTEM_DESIGN_COMPONENTS.find(
         (component) => component.id === id,
       )!;
-      const [x1, y1, x2, y2] = getCommonBounds(
+      const [x1, y1, x2, y2] = getExactBounds(
         createComponentElements(id, "Label"),
       );
       expect(Math.abs(x2 - x1 - width)).toBeLessThan(4);
@@ -208,7 +228,7 @@ describe("system design components", () => {
     const getParts = (label: string) => {
       const elements = createComponentElements("message-queue", label);
       const [body] = bindable(elements);
-      const [, , , bottom] = getCommonBounds(
+      const [, , , bottom] = getExactBounds(
         elements.filter((element) => isLineElement(element)),
       );
       return { height: body.height, gapBelow: body.y + body.height - bottom };
@@ -217,6 +237,6 @@ describe("system design components", () => {
     const grown = getParts("a\n".repeat(12));
 
     expect(grown.height).toBeGreaterThan(normal.height);
-    expect(grown.gapBelow).toBeCloseTo(normal.gapBelow, 0);
+    expect(grown.gapBelow).toBeCloseTo(normal.gapBelow);
   });
 });
