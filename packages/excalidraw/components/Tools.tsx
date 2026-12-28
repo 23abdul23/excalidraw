@@ -159,6 +159,8 @@ export const TOOLS = defineTools({
   },
   lasso: {
     icon: LassoIcon,
+    letterKey: KEYS.L,
+    shiftKey: true,
     fillable: false,
   },
 });
@@ -182,6 +184,14 @@ export const getToolLetter = (type: ToolbarToolType) => {
     typeof letterKey === "string" ? letterKey : letterKey[0],
   );
   return shiftKey ? getShortcutKey(`Shift+${letter}`) : letter;
+};
+
+/** the letter shortcut as shown in a button's corner, where space is tight */
+const getToolBadge = (type: ToolbarToolType) => {
+  const letter = getToolLetter(type);
+  return letter && TOOLS[type].shiftKey
+    ? `⇧${letter.slice(-1)}`
+    : letter || TOOLS[type].numericKey;
 };
 
 /** human-readable shortcut hint, e.g. "R or 2", used in tooltips & aria */
@@ -239,12 +249,6 @@ export type ToolButtonComponentProps = {
 };
 
 type ToolButtonBehavior = {
-  /**
-   * display the shortcut of another tool (tooltip, aria, keybinding badge) —
-   * e.g. the lasso button shows the selection shortcut, which activates it
-   * when lasso is the preferred selection tool
-   */
-  shortcutType?: ToolbarToolType;
   /** further narrows down when the button is checked */
   isChecked?: (app: AppClassProperties) => boolean;
   /**
@@ -267,7 +271,6 @@ const createToolButton = (
   behavior?: ToolButtonBehavior,
 ) => {
   const config = TOOLS[type];
-  const shortcutType = behavior?.shortcutType ?? type;
 
   const ToolButtonComponent = ({
     app,
@@ -276,7 +279,7 @@ const createToolButton = (
     hideShortcut,
   }: ToolButtonComponentProps) => {
     const label = capitalizeString(t(`toolBar.${type}`));
-    const shortcut = hideShortcut ? null : getToolShortcut(shortcutType);
+    const shortcut = hideShortcut ? null : getToolShortcut(type);
 
     return (
       <IconButton
@@ -289,9 +292,7 @@ const createToolButton = (
         disabled={isToolButtonDisabled(app, type)}
         title={shortcut ? `${label} — ${shortcut}` : label}
         keyBindingLabel={
-          hideKeyBinding || hideShortcut
-            ? undefined
-            : getToolLetter(shortcutType) || TOOLS[shortcutType].numericKey
+          hideKeyBinding || hideShortcut ? undefined : getToolBadge(type)
         }
         aria-label={label}
         aria-keyshortcuts={shortcut ?? undefined}
@@ -342,10 +343,12 @@ export const ArrowToolButton = createToolButton("arrow", {
 /** the arrow tool with a head at both ends, see `props.diagramTools` */
 export const DoubleArrowToolButton = ({
   app,
-}: Pick<ToolButtonComponentProps, "app">) => {
+  hideShortcut,
+}: Pick<ToolButtonComponentProps, "app" | "hideShortcut">) => {
   // re-render when picked or left
   useAtomValue(app.doubleArrow.atom);
   const label = t("toolBar.arrowDouble");
+  const shortcut = hideShortcut ? null : getShortcutKey("Shift+D");
 
   return (
     <IconButton
@@ -353,8 +356,11 @@ export const DoubleArrowToolButton = ({
       icon={DoubleArrowIcon}
       checked={app.doubleArrow.isActive()}
       disabled={isToolButtonDisabled(app, "arrow")}
-      title={label}
+      title={shortcut ? `${label} — ${shortcut}` : label}
+      // compact, so that it fits the button
+      keyBindingLabel={hideShortcut ? undefined : "⇧D"}
       aria-label={label}
+      aria-keyshortcuts={shortcut ?? undefined}
       data-testid="toolbar-arrow-double"
       onSelect={({ pointerType }) => {
         if (!app.state.penDetected && pointerType === "pen") {
@@ -400,12 +406,10 @@ export const SelectionToolButton = createToolButton("selection", {
 });
 
 /**
- * Rendered in place of the selection button when lasso is the preferred
- * selection tool; the selection shortcut activates it then.
+ * Also rendered in place of the selection button when lasso is the preferred
+ * selection tool; the selection shortcut activates it then, too.
  */
-export const LassoToolButton = createToolButton("lasso", {
-  shortcutType: "selection",
-});
+export const LassoToolButton = createToolButton("lasso");
 
 /**
  * The selection ⇄ lasso popover used in compact (tablet) and mobile
@@ -415,10 +419,12 @@ export const SelectionToolPopover = ({
   app,
   activeTool,
   setAppState,
+  hideShortcut,
 }: {
   app: AppClassProperties;
   activeTool: UIAppState["activeTool"];
   setAppState: React.Component<any, AppState>["setState"];
+  hideShortcut?: boolean;
 }) => {
   const SELECTION_TOOLS = [
     {
@@ -432,6 +438,8 @@ export const SelectionToolPopover = ({
       icon: TOOLS.lasso.icon,
       fillable: TOOLS.lasso.fillable,
       title: capitalizeString(t("toolBar.lasso")),
+      shortcut: hideShortcut ? undefined : getToolShortcut("lasso"),
+      keyBindingLabel: hideShortcut ? undefined : getToolBadge("lasso"),
     },
   ] as const;
 

@@ -197,7 +197,11 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
           <LassoToolButton {...toolProps} hideShortcut />
         </>
       ) : (
-        <SelectionToolPopover {...toolProps} setAppState={setAppState} />
+        <SelectionToolPopover
+          {...toolProps}
+          setAppState={setAppState}
+          hideShortcut
+        />
       )}
 
       {/* Free Draw */}
@@ -249,7 +253,9 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
         }
       />
 
-      {showDoubleArrowOutside && <DoubleArrowToolButton app={app} />}
+      {showDoubleArrowOutside && (
+        <DoubleArrowToolButton app={app} hideShortcut />
+      )}
 
       {/* Text Tool */}
       {showTextToolOutside && <TextToolButton {...toolProps} hideShortcut />}

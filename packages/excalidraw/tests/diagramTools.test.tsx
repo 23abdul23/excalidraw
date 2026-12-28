@@ -10,7 +10,14 @@ import { serializeAsJSON } from "../data/json";
 
 import { API } from "./helpers/api";
 import { Keyboard } from "./helpers/ui";
-import { GlobalTestState, act, fireEvent, render, screen } from "./test-utils";
+import {
+  GlobalTestState,
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "./test-utils";
 
 const { h } = window;
 
@@ -293,6 +300,72 @@ describe("diagram tools", () => {
         expect(h.state.selectedGroupIds).toEqual({ group: true });
       },
     );
+  });
+
+  describe("Shift+D", () => {
+    const pressShiftD = (key = "D", target?: HTMLElement) =>
+      Keyboard.withModifierKeys({ shift: true }, () =>
+        Keyboard.keyPress(key, target),
+      );
+
+    // "d" is what CapsLock and Shift give
+    it.each(["D", "d"])(
+      "picks the double-sided arrow with diagram tools (%s)",
+      async (key) => {
+        await render(<Excalidraw diagramTools handleKeyboardGlobally />);
+
+        pressShiftD(key);
+        expect(h.state.activeTool.type).toBe("arrow");
+        expect(isActive("arrow-double")).toBe(true);
+        expect(isActive("arrow")).toBe(false);
+
+        // pressing it again keeps it
+        pressShiftD(key);
+        expect(isActive("arrow-double")).toBe(true);
+
+        const button = screen.getByTestId("toolbar-arrow-double");
+        expect(button.getAttribute("aria-keyshortcuts")).toBe("Shift+D");
+        expect(button.getAttribute("title")).toContain("Shift+D");
+      },
+    );
+
+    it("leaves D to the diamond", async () => {
+      await render(<Excalidraw diagramTools handleKeyboardGlobally />);
+
+      Keyboard.keyPress("d");
+      expect(h.state.activeTool.type).toBe("diamond");
+    });
+
+    it("does nothing without diagram tools", async () => {
+      await render(<Excalidraw handleKeyboardGlobally />);
+
+      pressShiftD();
+      expect(h.state.activeTool.type).toBe("selection");
+    });
+
+    it("does nothing in view mode", async () => {
+      await render(<Excalidraw diagramTools handleKeyboardGlobally />);
+      API.setAppState({ viewModeEnabled: true });
+
+      pressShiftD();
+      expect(h.state.activeTool.type).toBe("selection");
+    });
+
+    it("is typed, not run, while editing text", async () => {
+      await render(<Excalidraw diagramTools handleKeyboardGlobally />);
+      pickTool("text");
+      drag("mouse", [200, 200], [200, 200]);
+      const editor = await waitFor(() => {
+        const textarea = document.querySelector("textarea");
+        expect(textarea).not.toBeNull();
+        return textarea!;
+      });
+
+      pressShiftD("D", editor);
+
+      expect(h.state.activeTool.type).not.toBe("arrow");
+      expect(h.app.doubleArrow.isActive()).toBe(false);
+    });
   });
 
   describe("off", () => {

@@ -391,6 +391,7 @@ import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
 import { findShapeByKey, TOGGLE_TOOLS } from "./Tools";
+import { isToolButtonDisabled } from "./toolButtons";
 
 import UnlockPopup from "./UnlockPopup";
 
@@ -5470,6 +5471,25 @@ class App extends React.Component<AppProps, AppState> {
         !this.state.selectionElement &&
         !this.state.selectedElementsAreBeingDragged
       ) {
+        // the double-sided arrow only exists with `diagramTools`
+        if (
+          this.props.diagramTools &&
+          event.shiftKey &&
+          event.key.toLowerCase() === KEYS.D
+        ) {
+          if (
+            !this.state.viewModeEnabled &&
+            !isToolButtonDisabled(this, "arrow")
+          ) {
+            event.preventDefault();
+            if (!this.doubleArrow.isActive()) {
+              trackEvent("toolbar", "arrow-double", "keyboard");
+              this.doubleArrow.activate();
+            }
+          }
+          return;
+        }
+
         const shape = findShapeByKey(event.key, this, event.shiftKey);
 
         if (this.state.viewModeEnabled && !oneOf(shape, ["laser", "hand"])) {
@@ -5513,13 +5533,6 @@ class App extends React.Component<AppProps, AppState> {
             this.state.activeTool.type === "bucketfill"
           ) {
             this.bucketFill.cycleBackgroundColor();
-          } else if (
-            shape === "lasso" &&
-            this.state.activeTool.type === "laser"
-          ) {
-            this.setActiveTool({
-              type: this.state.preferredSelectionTool.type,
-            });
           } else {
             this.setActiveTool({ type: shape }, { toggle: true });
           }
