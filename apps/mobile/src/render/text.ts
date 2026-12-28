@@ -6,8 +6,10 @@ import {
 import { Skia } from "react-native-skia";
 
 import FONT_FILES from "../../assets/fonts/files.json";
+import { toShown } from "../theme";
 
 import type { ExcalidrawTextElement } from "@excalidraw/element/types";
+import type { Theme } from "../theme";
 import type {
   SkCanvas,
   SkData,
@@ -71,7 +73,11 @@ const makeLine = (text: string, font: string, color = "#000000") => {
  * Draws a text element from its position, as the website does: line by line,
  * each on its baseline, aligned within the element's width.
  */
-export const drawText = (canvas: SkCanvas, element: ExcalidrawTextElement) => {
+export const drawText = (
+  canvas: SkCanvas,
+  element: ExcalidrawTextElement,
+  theme: Theme,
+) => {
   const font = getFontString(element);
   const lineHeight = getLineHeightInPx(element.fontSize, element.lineHeight);
   const baseline = getVerticalOffset(
@@ -92,7 +98,7 @@ export const drawText = (canvas: SkCanvas, element: ExcalidrawTextElement) => {
       if (!text) {
         return;
       }
-      const line = makeLine(text, font, element.strokeColor);
+      const line = makeLine(text, font, toShown(element.strokeColor, theme));
       const [{ baseline: ascent }] = line.getLineMetrics();
       line.paint(
         canvas,

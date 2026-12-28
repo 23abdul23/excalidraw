@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { drawPage, PAGE_WIDTH, PageCache } from "./pageCache";
+import { drawPage, LIGHT_PAGE, PAGE_WIDTH, PageCache } from "./pageCache";
 import { toPageItem } from "./render/drawElement";
 import { DEFAULT_PEN, strokeToElement } from "./strokes";
 
@@ -94,7 +94,7 @@ const render = (position: PagePosition) =>
         bounds,
       })),
       position,
-      VIEW,
+      { ...VIEW, colors: LIGHT_PAGE },
     ),
   );
 

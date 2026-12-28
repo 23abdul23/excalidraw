@@ -1,7 +1,9 @@
+import { useContext } from "react";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
+import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { SaveStatus } from "./noteEditor";
 import type { Pen } from "./strokes";
@@ -25,11 +27,13 @@ export const Toolbar = ({
   onRedo,
   onToggleTests,
 }: Props) => {
+  const ui = useUI();
+  const theme = useContext(ThemeContext);
   // choosing a color or a width is for writing
   const choose = (change: Partial<Tool>) =>
     onToolChange({ ...tool, isEraser: false, ...change });
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { backgroundColor: ui.bar }]}>
       <View style={styles.group} accessibilityRole="radiogroup">
         <Button
           label="Pen"
@@ -50,7 +54,9 @@ export const Toolbar = ({
             isSelected={tool.color === color}
             onPress={() => choose({ color })}
           >
-            <View style={[styles.color, { backgroundColor: color }]} />
+            <View
+              style={[styles.color, { backgroundColor: toShown(color, theme) }]}
+            />
           </Button>
         ))}
       </View>
@@ -62,7 +68,12 @@ export const Toolbar = ({
             isSelected={tool.width === width}
             onPress={() => choose({ width })}
           >
-            <View style={[styles.width, { height: 4 * width }]} />
+            <View
+              style={[
+                styles.width,
+                { height: 4 * width, backgroundColor: ui.text },
+              ]}
+            />
           </Button>
         ))}
       </View>
@@ -71,7 +82,7 @@ export const Toolbar = ({
         <Button label="Redo" isDisabled={!onRedo} onPress={() => onRedo?.()} />
       </View>
       <View style={styles.group}>
-        <Text style={styles.status}>
+        <Text style={[styles.status, { color: ui.muted }]}>
           {status === "saved" && "Saved"}
           {status === "saving" && "Saving…"}
         </Text>
@@ -92,11 +103,10 @@ const styles = StyleSheet.create({
     paddingTop: (StatusBar.currentHeight ?? 0) + 4,
     paddingBottom: 4,
     paddingHorizontal: 8,
-    backgroundColor: "#ffffff",
   },
   group: { flexDirection: "row", alignItems: "center", gap: 4 },
   color: { width: 24, height: 24, borderRadius: 12 },
-  width: { width: 24, borderRadius: 4, backgroundColor: "#1e1e1e" },
+  width: { width: 24, borderRadius: 4 },
   // as wide for both texts, so that the bar doesn't move after every stroke
-  status: { width: 72, fontSize: 16, color: "#495057" },
+  status: { width: 72, fontSize: 16 },
 });

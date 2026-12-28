@@ -3,6 +3,7 @@ import {
   FONT_FAMILY,
   MIME_TYPES,
   ROUNDNESS,
+  THEME,
 } from "@excalidraw/common";
 import {
   convertToExcalidrawElements,
@@ -22,6 +23,7 @@ import type {
   FileId,
   FillStyle,
   StrokeStyle,
+  Theme,
 } from "@excalidraw/element/types";
 import type { LocalPoint } from "@excalidraw/math";
 import type { NoteSession } from "./storage/notes";
@@ -30,19 +32,38 @@ import type { NoteSession } from "./storage/notes";
  * Scenes that the links `excalli://demo/<name>` open, for screenshots on the
  * emulator. They are never saved.
  */
-export type Demo = { name: "gallery" | "blank"; part: number | null };
+export type Demo = {
+  name: "gallery" | "blank";
+  /** only this part of the gallery, moved to the top */
+  part: number | null;
+  /** instead of the system's */
+  theme: Theme | null;
+};
 
-/** `excalli://demo/gallery`, or one part of it that fits on a screen:
- * `excalli://demo/gallery?part=2` */
+/**
+ * `excalli://demo/gallery` or `excalli://demo/blank`, with the options
+ * `part=1` (of the gallery, to fit on a screen) and `theme=dark` or `light`:
+ * `excalli://demo/gallery?part=2&theme=dark`
+ */
 export const getDemo = (url?: string | null): Demo | null => {
   const match =
-    url && /^excalli:\/\/demo\/(gallery|blank)\/?(?:\?part=(\d+))?$/.exec(url);
-  return match
-    ? {
-        name: match[1] as Demo["name"],
-        part: match[2] ? Number(match[2]) : null,
-      }
-    : null;
+    url && /^excalli:\/\/demo\/(gallery|blank)\/?(?:\?(.*))?$/.exec(url);
+  if (!match) {
+    return null;
+  }
+  const options = new Map(
+    (match[2] ?? "").split("&").map((option) => {
+      const [key, value = ""] = option.split("=");
+      return [key, value];
+    }),
+  );
+  const part = Number(options.get("part"));
+  const theme = options.get("theme");
+  return {
+    name: match[1] as Demo["name"],
+    part: part > 0 ? part : null,
+    theme: theme === THEME.DARK || theme === THEME.LIGHT ? theme : null,
+  };
 };
 
 /** where the parts of the gallery begin, from the top */

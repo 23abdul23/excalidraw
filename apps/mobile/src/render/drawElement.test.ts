@@ -2,9 +2,10 @@ import { writeFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { arrayToMap } from "@excalidraw/common";
+import { applyDarkModeFilter, arrayToMap } from "@excalidraw/common";
 
 import { makeGallery, openDemo } from "../demo";
+import { toShown } from "../theme";
 
 import { canDraw, toPageItem } from "./drawElement";
 import { decodeImage } from "./images";
@@ -35,7 +36,9 @@ const images = new Map([
   [
     fileId,
     decodeImage(
-      (await openDemo({ name: "gallery", part: null }).getFile(fileId))!,
+      (await openDemo({ name: "gallery", part: null, theme: null }).getFile(
+        fileId,
+      ))!,
     ),
   ],
 ]);
@@ -168,13 +171,40 @@ describe("drawElement", () => {
     expect(await colorAt(whole, 72, 48, new Map())).toEqual([231, 231, 231]);
   });
 
-  // GALLERY_PNG=/tmp/gallery.png pnpm test drawElement
+  it("draws in the dark theme as the website does", async () => {
+    const solid = gallery.find(
+      ({ type, fillStyle }) => type === "rectangle" && fillStyle === "solid",
+    )!;
+    const { picture } = toPageItem(solid, elementsMap, images, "dark");
+    const pixels = (await draw((canvas) =>
+      canvas.drawPicture(picture),
+    ).readPixels(solid.x + solid.width / 2, solid.y + solid.height / 2, {
+      width: 1,
+      height: 1,
+      alphaType: 1,
+      colorType: 4,
+    })) as Uint8Array;
+    const expected = applyDarkModeFilter(solid.backgroundColor);
+    const [r, g, b] = [1, 3, 5].map((i) =>
+      parseInt(expected.slice(i, i + 2), 16),
+    );
+    expect(Math.abs(pixels[0] - r)).toBeLessThan(3);
+    expect(Math.abs(pixels[1] - g)).toBeLessThan(3);
+    expect(Math.abs(pixels[2] - b)).toBeLessThan(3);
+    expect(expected).not.toBe(solid.backgroundColor);
+  });
+
+  // GALLERY_PNG=/tmp/gallery.png [GALLERY_THEME=dark] pnpm test drawElement
   it.runIf(process.env.GALLERY_PNG)(
     "saves the gallery as a picture",
     async () => {
+      const theme = process.env.GALLERY_THEME === "dark" ? "dark" : "light";
       const image = draw((canvas) => {
+        canvas.drawColor(Skia.Color(toShown("#ffffff", theme)));
         for (const element of gallery) {
-          canvas.drawPicture(toPageItem(element, elementsMap, images).picture);
+          canvas.drawPicture(
+            toPageItem(element, elementsMap, images, theme).picture,
+          );
         }
       });
       writeFileSync(process.env.GALLERY_PNG!, await image.encodeToBytes());

@@ -14,7 +14,10 @@ import type {
 
 export const PAGE_WIDTH = 1000;
 
-const PAPER_COLOR = Skia.Color("white");
+/** colours of the page and of what is around it */
+export type PageColors = { paper: string; margin: string };
+
+export const LIGHT_PAGE: PageColors = { paper: "#ffffff", margin: "#e9ecef" };
 
 const DENSITY = PixelRatio.get();
 /** whole pixels, so that bands meet without a seam */
@@ -47,15 +50,16 @@ type CachedLayer = Layer & { surface: SkSurface };
 const drawStrokes = (
   { surface, bounds }: CachedLayer,
   strokes: Iterable<PageItem>,
-  isFirst: boolean,
+  /** the paper's colour if the layer is drawn from scratch */
+  paper: string | null,
 ) => {
   const canvas = surface.getCanvas();
   const scale = surface.width() / (bounds.right - bounds.left);
   canvas.save();
   canvas.scale(scale, scale);
   canvas.translate(-bounds.left, -bounds.top);
-  if (isFirst) {
-    canvas.drawColor(PAPER_COLOR);
+  if (paper) {
+    canvas.drawColor(Skia.Color(paper));
   }
   for (const { picture } of strokes) {
     canvas.drawPicture(picture);
@@ -98,6 +102,7 @@ export class PageCache {
   constructor(
     /** called with what to draw, after every change */
     private onChange: (layers: Layer[]) => void,
+    private paper = LIGHT_PAGE.paper,
   ) {}
 
   setView(view: { width: number; height: number; pageHeight: number }) {
@@ -137,7 +142,7 @@ export class PageCache {
     for (const [band, added] of changed) {
       const layer = this.bands.get(band);
       if (layer) {
-        drawStrokes(layer, added, false);
+        drawStrokes(layer, added, null);
       }
     }
     const { detail } = this;
@@ -145,7 +150,7 @@ export class PageCache {
       drawStrokes(
         detail,
         strokes.filter(({ bounds }) => isOverlapping(bounds, detail.bounds)),
-        false,
+        null,
       );
     }
     this.publish();
@@ -167,11 +172,15 @@ export class PageCache {
     for (const band of bands) {
       const layer = this.bands.get(band);
       if (layer) {
-        drawStrokes(layer, this.getStrokesOf(band), true);
+        drawStrokes(layer, this.getStrokesOf(band), this.paper);
       }
     }
     if (this.detail) {
-      drawStrokes(this.detail, this.getStrokesIn(this.detail.bounds), true);
+      drawStrokes(
+        this.detail,
+        this.getStrokesIn(this.detail.bounds),
+        this.paper,
+      );
     }
     this.publish();
   }
@@ -261,7 +270,7 @@ export class PageCache {
         bottom: (band + 1) * BAND_HEIGHT,
       },
     };
-    drawStrokes(layer, this.getStrokesOf(band), true);
+    drawStrokes(layer, this.getStrokesOf(band), this.paper);
     this.bands.set(band, layer);
     this.publish();
   }
@@ -295,7 +304,7 @@ export class PageCache {
         bottom: top + height / DENSITY / scale,
       },
     };
-    drawStrokes(layer, this.getStrokesIn(layer.bounds), true);
+    drawStrokes(layer, this.getStrokesIn(layer.bounds), this.paper);
     this.spareDetailSurface = this.detail?.surface ?? null;
     this.detail = layer;
     this.publish();
@@ -307,15 +316,15 @@ export const drawPage = (
   canvas: SkCanvas,
   layers: readonly Layer[],
   { x, y, scale }: PagePosition,
-  view: { height: number; pageHeight: number },
+  view: { height: number; pageHeight: number; colors: PageColors },
 ) => {
   "worklet";
-  canvas.drawColor(Skia.Color("#e9ecef"));
+  canvas.drawColor(Skia.Color(view.colors.margin));
   canvas.translate(x, y);
   canvas.scale(scale, scale);
   const page = Skia.XYWHRect(0, 0, PAGE_WIDTH, view.pageHeight);
   canvas.clipRect(page, ClipOp.Intersect, true);
-  canvas.drawColor(Skia.Color("white"));
+  canvas.drawColor(Skia.Color(view.colors.paper));
   const top = -y / scale;
   const bottom = top + view.height / scale;
   for (const { image, bounds } of layers) {

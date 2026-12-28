@@ -13,14 +13,27 @@ describe("demo scenes", () => {
     expect(getDemo("excalli://demo/gallery")).toEqual({
       name: "gallery",
       part: null,
+      theme: null,
     });
     expect(getDemo("excalli://demo/blank/")).toEqual({
       name: "blank",
       part: null,
+      theme: null,
     });
     expect(getDemo("excalli://demo/gallery?part=2")).toEqual({
       name: "gallery",
       part: 2,
+      theme: null,
+    });
+    expect(getDemo("excalli://demo/gallery?part=3&theme=dark")).toEqual({
+      name: "gallery",
+      part: 3,
+      theme: "dark",
+    });
+    expect(getDemo("excalli://demo/blank?theme=pink&part=x")).toEqual({
+      name: "blank",
+      part: null,
+      theme: null,
     });
     expect(getDemo("excalli://demo/other")).toBeNull();
     expect(getDemo("https://demo/gallery")).toBeNull();
@@ -29,10 +42,10 @@ describe("demo scenes", () => {
   });
 
   it("saves nothing, and has its picture", async () => {
-    const blank = openDemo({ name: "blank", part: null });
+    const blank = openDemo({ name: "blank", part: null, theme: null });
     expect(blank.elements).toEqual([]);
     expect(await blank.save(makeGallery() as never)).toEqual([]);
-    const gallery = openDemo({ name: "gallery", part: null });
+    const gallery = openDemo({ name: "gallery", part: null, theme: null });
     const fileIds = gallery.elements.flatMap(({ fileId }) =>
       typeof fileId === "string" ? [fileId] : [],
     );
@@ -44,15 +57,21 @@ describe("demo scenes", () => {
   });
 
   it("splits the gallery into parts, each from the top", () => {
-    const whole = openDemo({ name: "gallery", part: null }).elements;
+    const whole = openDemo({
+      name: "gallery",
+      part: null,
+      theme: null,
+    }).elements;
     const parts = [1, 2, 3].map(
-      (part) => openDemo({ name: "gallery", part }).elements,
+      (part) => openDemo({ name: "gallery", part, theme: null }).elements,
     );
     expect(parts.flat()).toHaveLength(whole.length);
     for (const part of parts) {
       expect(Math.min(...part.map(({ y }) => y as number))).toBeLessThan(60);
     }
-    expect(openDemo({ name: "gallery", part: 4 }).elements).toEqual([]);
+    expect(
+      openDemo({ name: "gallery", part: 4, theme: null }).elements,
+    ).toEqual([]);
   });
 
   it("looks the same every time, in order", () => {

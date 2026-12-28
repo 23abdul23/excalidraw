@@ -14,7 +14,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] F02 Shapes drawn with the engine's rough.js outlines in Skia (rectangle, diamond, ellipse, line, arrow, arrowheads, fills, stroke styles, roundness, opacity, angle): same look as the website; adds the `excalli://demo/gallery` and `excalli://demo/blank` scenes, never saved, for the CI screenshots
 - [x] F03 Text drawn and measured with the Excalidraw fonts: fonts converted from WOFF2 to TTF and bundled (offline); measuring through Skia, set in the engine with `setCustomTextMetricsProvider`. Not bundled: Liberation Sans (its licence is GPL with a font exception, not OFL) and Xiaolai (13 MB of Chinese, Japanese and Korean); Android's sans-serif and system fonts stand in, so such text can be a little wider or narrower than on the website
 - [x] F04 Images drawn from the stored files, with crop, round corners and flip; grey while loading or missing. SVG images are drawn by Skia's own SVG module (not checked off the device)
-- [ ] V05 Dark theme: follows the system theme; canvas colours inverted as on the website
+- [x] V05 Dark theme: follows the system theme; the drawing's colours inverted as on the website, dark bars. A change of the system theme shows when a note opens next
 - [ ] F05 Hit testing: larger tolerance for a finger than for the pen
 - [ ] F06 Selection: tap selects, drag on empty canvas draws a box, add or remove with the pen's side button or a "multi-select" toggle; tap on empty canvas deselects
 - [ ] F07 Move, resize, rotate: handles drawn small, touch targets at least 24 dp; "keep ratio" and "from centre" toggles replace Shift and Alt; the moving selection is drawn on the UI thread, JavaScript only on lift

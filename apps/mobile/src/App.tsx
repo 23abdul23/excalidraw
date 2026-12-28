@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+
+import { THEME } from "@excalidraw/common";
 
 import { Button } from "./Button";
 import { getDemo, openDemo } from "./demo";
@@ -7,10 +9,12 @@ import { Editor } from "./Editor";
 import { logError } from "./errors";
 import { PAGE_WIDTH } from "./pageCache";
 import { loadFonts } from "./render/loadFonts";
+import { getUI, ThemeContext } from "./theme";
 import { getNotes } from "./storage/getNotes";
 import { openLastNote } from "./storage/lastNote";
 
 import type { NoteSession } from "./storage/notes";
+import type { Theme } from "./theme";
 
 /** before any text is drawn or measured */
 let fonts: Promise<void> | null = null;
@@ -31,11 +35,18 @@ const load = async () => {
   });
 };
 
-type Demo = { scene: ReturnType<typeof openDemo>; key: number };
+type DemoScene = {
+  scene: ReturnType<typeof openDemo>;
+  theme: Theme | null;
+  key: number;
+};
 
 export const App = () => {
   const [note, setNote] = useState<NoteSession | null>(null);
-  const [demo, setDemo] = useState<Demo | null>(null);
+  const [demo, setDemo] = useState<DemoScene | null>(null);
+  const systemTheme = useColorScheme() === "dark" ? THEME.DARK : THEME.LIGHT;
+  const theme = demo?.theme ?? systemTheme;
+  const ui = getUI(theme);
   const [error, setError] = useState<string | null>(null);
 
   const open = () => {
@@ -49,7 +60,12 @@ export const App = () => {
       const link = getDemo(url);
       if (link) {
         getFonts().then(
-          () => setDemo({ scene: openDemo(link), key: Date.now() }),
+          () =>
+            setDemo({
+              scene: openDemo(link),
+              theme: link.theme,
+              key: Date.now(),
+            }),
           (reason) => setError(logError(reason)),
         );
       }
@@ -68,30 +84,42 @@ export const App = () => {
     return () => subscription.remove();
   }, []);
 
-  if (demo) {
-    return <Editor key={demo.key} note={demo.scene} />;
-  }
-  // nothing to write on until what's written can be saved
-  if (note) {
-    return <Editor note={note} />;
+  if (demo || note) {
+    return (
+      <ThemeContext.Provider value={theme}>
+        {demo ? (
+          <Editor key={demo.key} note={demo.scene} />
+        ) : (
+          // nothing to write on until what's written can be saved
+          note && <Editor note={note} />
+        )}
+      </ThemeContext.Provider>
+    );
   }
   return (
-    <View style={styles.message}>
+    <View style={[styles.message, { backgroundColor: ui.bar }]}>
       {error === null ? (
-        <Text style={styles.text}>Opening your notes…</Text>
+        <Text style={[styles.text, { color: ui.text }]}>
+          Opening your notes…
+        </Text>
       ) : (
         <>
           <Text style={styles.title} accessibilityRole="alert">
             Your notes can't be opened
           </Text>
-          <Text style={styles.text}>
+          <Text style={[styles.text, { color: ui.text }]}>
             Don't uninstall the app or clear its data: that would delete them.
             Please send a photo of this.
           </Text>
-          <Text style={styles.details} numberOfLines={12}>
+          <Text
+            style={[styles.details, { color: ui.muted }]}
+            numberOfLines={12}
+          >
             {error}
           </Text>
-          <Button label="Try again" onPress={open} />
+          <ThemeContext.Provider value={theme}>
+            <Button label="Try again" onPress={open} />
+          </ThemeContext.Provider>
         </>
       )}
     </View>
@@ -105,9 +133,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 16,
     padding: 48,
-    backgroundColor: "#ffffff",
   },
   title: { fontSize: 24, fontWeight: "bold", color: "#c92a2a" },
-  text: { fontSize: 18, color: "#1e1e1e" },
-  details: { fontSize: 14, color: "#495057" },
+  text: { fontSize: 18 },
+  details: { fontSize: 14 },
 });

@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 
 import { watchForPen } from "./penActivity";
+import { useUI } from "./theme";
 
 import type { ReactNode } from "react";
 
@@ -22,6 +23,7 @@ export const Button = ({
   children?: ReactNode;
 }) => {
   const isPalm = useRef<(() => boolean) | null>(null);
+  const ui = useUI();
   return (
     <Pressable
       accessibilityRole={isSelected === undefined ? "button" : "radio"}
@@ -39,12 +41,18 @@ export const Button = ({
       }}
       style={({ pressed }) => [
         styles.button,
-        isSelected && styles.selected,
-        pressed && styles.pressed,
+        { backgroundColor: ui.button },
+        isSelected && {
+          borderColor: ui.selectedBorder,
+          backgroundColor: ui.selected,
+        },
+        pressed && { backgroundColor: ui.pressed },
         isDisabled && styles.disabled,
       ]}
     >
-      {children ?? <Text style={styles.text}>{label}</Text>}
+      {children ?? (
+        <Text style={[styles.text, { color: ui.text }]}>{label}</Text>
+      )}
     </Pressable>
   );
 };
@@ -59,10 +67,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 2,
     borderColor: "transparent",
-    backgroundColor: "#f1f0ff",
   },
-  selected: { borderColor: "#6965db", backgroundColor: "#e0dfff" },
-  pressed: { backgroundColor: "#c4c2ff" },
   disabled: { opacity: 0.4 },
-  text: { fontSize: 16, color: "#1e1e1e" },
+  text: { fontSize: 16 },
 });

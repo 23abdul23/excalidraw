@@ -1,3 +1,4 @@
+import { COLOR_PALETTE, THEME } from "@excalidraw/common";
 import {
   getElementAbsoluteCoords,
   getArrowheadSize,
@@ -8,6 +9,7 @@ import {
 import { PaintStyle, Skia, StrokeCap, StrokeJoin } from "react-native-skia";
 
 import { getStrokePath } from "../strokePath";
+import { toShown } from "../theme";
 
 import { drawImage } from "./images";
 import { drawText } from "./text";
@@ -18,6 +20,7 @@ import type {
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 import type { PageItem } from "../pageCache";
+import type { Theme } from "../theme";
 import type { Images } from "./images";
 import type { SkCanvas } from "react-native-skia";
 
@@ -108,17 +111,35 @@ const drawRough = (canvas: SkCanvas, { sets, options, shape }: Drawable) => {
   }
 };
 
-const drawFreedraw = (canvas: SkCanvas, element: ExcalidrawFreeDrawElement) => {
+/** as the website draws on its canvas, in the theme */
+const getRenderConfig = (
+  theme: Theme,
+): Parameters<typeof ShapeCache.generateElementShape>[1] => ({
+  isExporting: false,
+  canvasBackgroundColor: COLOR_PALETTE.white,
+  embedsValidationStatus: new Map(),
+  exportTile: undefined,
+  theme,
+});
+
+const drawFreedraw = (
+  canvas: SkCanvas,
+  element: ExcalidrawFreeDrawElement,
+  theme: Theme,
+) => {
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
-  paint.setColor(Skia.Color(element.strokeColor));
+  paint.setColor(Skia.Color(toShown(element.strokeColor, theme)));
   // (the engine's SVG path of the outline breaks numbers with an exponent)
   const outline = getStrokePath(element);
   if (element.backgroundColor === "transparent") {
     canvas.drawPath(outline, paint);
     return;
   }
-  for (const shape of ShapeCache.generateElementShape(element, null)) {
+  for (const shape of ShapeCache.generateElementShape(
+    element,
+    getRenderConfig(theme),
+  )) {
     if (typeof shape === "string") {
       canvas.drawPath(outline, paint);
     } else {
@@ -136,6 +157,7 @@ export const drawElement = (
   element: NonDeletedExcalidrawElement,
   elementsMap: ElementsMap,
   images: Images,
+  theme: Theme,
 ) => {
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
   const cx = (x1 + x2) / 2;
@@ -157,13 +179,13 @@ export const drawElement = (
   if (element.type === "image") {
     drawImage(canvas, element, element.fileId && images.get(element.fileId));
   } else if (element.type === "freedraw") {
-    drawFreedraw(canvas, element);
+    drawFreedraw(canvas, element, theme);
   } else if (element.type === "text") {
-    drawText(canvas, element);
+    drawText(canvas, element, theme);
   } else {
     const shape = ShapeCache.generateElementShape(
       element as Parameters<typeof ShapeCache.generateElementShape>[0],
-      null,
+      getRenderConfig(theme),
     );
     for (const drawable of Array.isArray(shape) ? shape : [shape]) {
       if (drawable) {
@@ -195,6 +217,7 @@ export const toPageItem = (
   element: NonDeletedExcalidrawElement,
   elementsMap: ElementsMap,
   images: Images = new Map(),
+  theme: Theme = THEME.LIGHT,
 ): PageItem => {
   const [left, top, right, bottom] = getElementBounds(element, elementsMap);
   const margin = getMargin(element);
@@ -217,6 +240,7 @@ export const toPageItem = (
     element,
     elementsMap,
     images,
+    theme,
   );
   return {
     picture: recorder.finishRecordingAsPicture(),

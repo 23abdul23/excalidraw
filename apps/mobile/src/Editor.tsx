@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useContext, useEffect, useReducer, useRef, useState } from "react";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useDerivedValue,
@@ -10,6 +10,8 @@ import { Canvas, createPicture, Picture } from "react-native-skia";
 import type { SkImage } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { THEME } from "@excalidraw/common";
+
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 import { PenView } from "../modules/pen";
@@ -19,7 +21,13 @@ import { canDraw, toPageItem } from "./render/drawElement";
 import { decodeImage } from "./render/images";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
-import { BAND_HEIGHT, drawPage, PAGE_WIDTH, PageCache } from "./pageCache";
+import {
+  BAND_HEIGHT,
+  drawPage,
+  LIGHT_PAGE,
+  PAGE_WIDTH,
+  PageCache,
+} from "./pageCache";
 import { setPenDown } from "./penActivity";
 import {
   DEFAULT_PEN,
@@ -28,6 +36,7 @@ import {
   strokeToElement,
 } from "./strokes";
 import { TestPanel } from "./TestPanel";
+import { getUI, ThemeContext, toShown } from "./theme";
 import { Toolbar } from "./Toolbar";
 
 import type { PagePosition, PenStroke, PenViewRef } from "../modules/pen";
@@ -50,6 +59,14 @@ export const Editor = ({
 }: {
   note: Pick<NoteSession, "elements" | "save" | "getFile">;
 }) => {
+  // Kept while the note is open: drawing everything again would cost time.
+  // shortcut: a change of the system's theme shows when a note opens next.
+  const [theme] = useState(useContext(ThemeContext));
+  const ui = getUI(theme);
+  const [colors] = useState(() => ({
+    paper: toShown(LIGHT_PAGE.paper, theme),
+    margin: toShown(LIGHT_PAGE.margin, theme),
+  }));
   const penRef = useRef<PenViewRef>(null);
   const [tool, setTool] = useState<Tool>({ ...DEFAULT_PEN, isEraser: false });
   const [isTesting, setIsTesting] = useState(false);
@@ -67,7 +84,8 @@ export const Editor = ({
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
-    () => new PageCache((newLayers) => (layers.value = newLayers)),
+    () =>
+      new PageCache((newLayers) => (layers.value = newLayers), colors.paper),
   );
   const [onPosition] = useState(
     () => (newPosition: PagePosition) => cache.setPosition(newPosition),
@@ -152,6 +170,7 @@ export const Editor = ({
           element,
           editor.getElementsMap(),
           images.current,
+          theme,
         );
         shown.current.set(id, { item, element, image });
         added.push(item);
@@ -210,6 +229,8 @@ export const Editor = ({
           toPageItem(
             strokeToElement(points, false) as NonDeletedExcalidrawElement,
             new Map(),
+            new Map(),
+            theme,
           ),
         );
       generated.current.push(...added);
@@ -257,6 +278,7 @@ export const Editor = ({
         drawPage(canvas, layers.value, position.value, {
           height: size.height,
           pageHeight,
+          colors,
         });
       } catch (error) {
         scheduleOnRN(reportError, `drawPage: ${error}`);
@@ -268,74 +290,84 @@ export const Editor = ({
   const unknown = editor.unknownCount;
 
   return (
-    <View style={styles.fill}>
-      <StatusBar barStyle="dark-content" />
-      <Toolbar
-        tool={tool}
-        onToolChange={setTool}
-        status={editor.status}
-        onUndo={editor.canUndo ? () => editor.undo() : null}
-        onRedo={editor.canRedo ? () => editor.redo() : null}
-        onToggleTests={() => setIsTesting(!isTesting)}
-      />
-      <View
-        style={styles.page}
-        onLayout={({ nativeEvent: { layout } }) =>
-          setSize({ width: layout.width, height: layout.height })
-        }
-      >
-        <Canvas style={StyleSheet.absoluteFill} android={{ opaque: true }}>
-          <Picture picture={picture} />
-        </Canvas>
-        <AnimatedPenView
-          ref={penRef}
-          style={StyleSheet.absoluteFill}
-          brushWidth={getBrushWidth(tool.width, hasPressure)}
-          pressurePen={hasPressure}
-          inkColor={tool.color}
-          eraser={tool.isEraser}
-          eraserWidth={ERASER_WIDTH}
-          pageWidth={PAGE_WIDTH}
-          pageHeight={pageHeight}
-          onStroke={({ nativeEvent }) => onStroke(nativeEvent)}
-          onPenChange={({ nativeEvent }) => setPenDown(nativeEvent.isDown)}
-          onViewChange={onViewChange}
+    <ThemeContext.Provider value={theme}>
+      <View style={styles.fill}>
+        <StatusBar
+          barStyle={theme === THEME.DARK ? "light-content" : "dark-content"}
         />
-        {isTesting && (
-          <TestPanel
-            penRef={penRef}
-            getReceived={() => ({
-              ...received.current,
-              onPage: shown.current.size + generated.current.length,
-            })}
-            hasPressure={hasPressure}
-            onTogglePressure={() => setHasPressure(!hasPressure)}
-            onClear={clearGenerated}
-            onGenerate={generate}
-            onReset={() => {
-              received.current = { strokes: 0, points: 0 };
-              penRef.current?.resetStats().catch(reportError);
-            }}
+        <Toolbar
+          tool={tool}
+          onToolChange={setTool}
+          status={editor.status}
+          onUndo={editor.canUndo ? () => editor.undo() : null}
+          onRedo={editor.canRedo ? () => editor.redo() : null}
+          onToggleTests={() => setIsTesting(!isTesting)}
+        />
+        <View
+          style={styles.page}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setSize({ width: layout.width, height: layout.height })
+          }
+        >
+          <Canvas style={StyleSheet.absoluteFill} android={{ opaque: true }}>
+            <Picture picture={picture} />
+          </Canvas>
+          <AnimatedPenView
+            ref={penRef}
+            style={StyleSheet.absoluteFill}
+            brushWidth={getBrushWidth(tool.width, hasPressure)}
+            pressurePen={hasPressure}
+            inkColor={toShown(tool.color, theme)}
+            eraser={tool.isEraser}
+            eraserWidth={ERASER_WIDTH}
+            pageWidth={PAGE_WIDTH}
+            pageHeight={pageHeight}
+            onStroke={({ nativeEvent }) => onStroke(nativeEvent)}
+            onPenChange={({ nativeEvent }) => setPenDown(nativeEvent.isDown)}
+            onViewChange={onViewChange}
           />
-        )}
-        {unknown > 0 && (
-          <Text style={styles.notice} accessibilityLiveRegion="polite">
-            {unknown === 1
-              ? "1 item can't be shown here. It stays in the note."
-              : `${unknown} items can't be shown here. They stay in the note.`}
-          </Text>
-        )}
-        {warning && (
-          <Text
-            style={styles.warning}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="assertive"
-          >
-            {warning}
-          </Text>
-        )}
+          {isTesting && (
+            <TestPanel
+              penRef={penRef}
+              getReceived={() => ({
+                ...received.current,
+                onPage: shown.current.size + generated.current.length,
+              })}
+              hasPressure={hasPressure}
+              onTogglePressure={() => setHasPressure(!hasPressure)}
+              onClear={clearGenerated}
+              onGenerate={generate}
+              onReset={() => {
+                received.current = { strokes: 0, points: 0 };
+                penRef.current?.resetStats().catch(reportError);
+              }}
+            />
+          )}
+          {unknown > 0 && (
+            <Text
+              style={[
+                styles.notice,
+                { color: ui.text, backgroundColor: ui.notice },
+              ]}
+              accessibilityLiveRegion="polite"
+            >
+              {unknown === 1
+                ? "1 item can't be shown here. It stays in the note."
+                : `${unknown} items can't be shown here. They stay in the note.`}
+            </Text>
+          )}
+          {warning && (
+            <Text
+              style={styles.warning}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
+            >
+              {warning}
+            </Text>
+          )}
+        </View>
       </View>
-    </View>
+    </ThemeContext.Provider>
   );
 };
 
