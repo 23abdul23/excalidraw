@@ -36,9 +36,10 @@ const images = new Map([
   [
     fileId,
     decodeImage(
-      (await openDemo({ name: "gallery", part: null, theme: null }).getFile(
-        fileId,
-      ))!,
+      (await openDemo({
+        name: "gallery",
+        part: null,
+      }).getFile(fileId))!,
     ),
   ],
 ]);

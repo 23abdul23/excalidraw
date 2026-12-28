@@ -19,6 +19,17 @@ export type PagePosition = {
   isMoving: boolean;
 };
 
+/** in the "point" mode, in page coordinates */
+export type PenPoint = {
+  phase: "down" | "move" | "up" | "cancel" | "tap";
+  x: number;
+  y: number;
+  /** a finger's tap; the rest is the pen's */
+  isFinger: boolean;
+  /** the pen's side button is held */
+  isSideButton: boolean;
+};
+
 export type PenStats = {
   strokes: number;
   canceled: number;
@@ -45,6 +56,9 @@ export const PenView = requireNativeView<
     inkColor: string;
     eraser: boolean;
     eraserWidth: number;
+    /** "ink" (default): the pen writes or erases; "point": it points, as for
+     * selecting, and fingers tap too */
+    mode?: "ink" | "point";
     pageWidth: number;
     pageHeight: number;
     onStroke: (event: NativeSyntheticEvent<PenStroke>) => void;
@@ -52,6 +66,10 @@ export const PenView = requireNativeView<
     onPenChange: (event: NativeSyntheticEvent<{ isDown: boolean }>) => void;
     /** only for a worklet: it's sent for every frame of a movement */
     onViewChange?: (event: PagePosition) => void;
+    /** only for a worklet: the pen comes down, lifts, or a finger taps */
+    onPoint?: (event: PenPoint) => void;
+    /** only for a worklet: it's sent for every movement of the pen */
+    onPointMove?: (event: PenPoint) => void;
   }
 >("Pen");
 

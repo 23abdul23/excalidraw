@@ -8,7 +8,11 @@ import { ThemeContext, toShown, useUI } from "./theme";
 import type { SaveStatus } from "./noteEditor";
 import type { Pen } from "./strokes";
 
-export type Tool = Pen & { isEraser: boolean };
+export type Tool = Pen & {
+  kind: "pen" | "eraser" | "select";
+  /** a tap adds to the selection or removes from it, a box adds */
+  isAdding: boolean;
+};
 
 type Props = {
   tool: Tool;
@@ -31,21 +35,35 @@ export const Toolbar = ({
   const theme = useContext(ThemeContext);
   // choosing a color or a width is for writing
   const choose = (change: Partial<Tool>) =>
-    onToolChange({ ...tool, isEraser: false, ...change });
+    onToolChange({ ...tool, kind: "pen", ...change });
   return (
     <View style={[styles.bar, { backgroundColor: ui.bar }]}>
       <View style={styles.group} accessibilityRole="radiogroup">
         <Button
           label="Pen"
-          isSelected={!tool.isEraser}
+          isSelected={tool.kind === "pen"}
           onPress={() => choose({})}
         />
         <Button
           label="Eraser"
-          isSelected={tool.isEraser}
-          onPress={() => choose({ isEraser: true })}
+          isSelected={tool.kind === "eraser"}
+          onPress={() => choose({ kind: "eraser" })}
+        />
+        <Button
+          label="Select"
+          isSelected={tool.kind === "select"}
+          onPress={() => choose({ kind: "select" })}
         />
       </View>
+      {tool.kind === "select" && (
+        <View style={styles.group}>
+          <Button
+            label="Add to selection"
+            isSelected={tool.isAdding}
+            onPress={() => onToolChange({ ...tool, isAdding: !tool.isAdding })}
+          />
+        </View>
+      )}
       <View style={styles.group} accessibilityRole="radiogroup">
         {PEN_COLORS.map(({ name, color }) => (
           <Button

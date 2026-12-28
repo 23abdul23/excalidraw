@@ -38,6 +38,7 @@ const load = async () => {
 type DemoScene = {
   scene: ReturnType<typeof openDemo>;
   theme: Theme | null;
+  tool: "select" | null;
   key: number;
 };
 
@@ -64,6 +65,7 @@ export const App = () => {
             setDemo({
               scene: openDemo(link),
               theme: link.theme,
+              tool: link.tool,
               key: Date.now(),
             }),
           (reason) => setError(logError(reason)),
@@ -88,7 +90,11 @@ export const App = () => {
     return (
       <ThemeContext.Provider value={theme}>
         {demo ? (
-          <Editor key={demo.key} note={demo.scene} />
+          <Editor
+            key={demo.key}
+            note={demo.scene}
+            startTool={demo.tool ?? "pen"}
+          />
         ) : (
           // nothing to write on until what's written can be saved
           note && <Editor note={note} />

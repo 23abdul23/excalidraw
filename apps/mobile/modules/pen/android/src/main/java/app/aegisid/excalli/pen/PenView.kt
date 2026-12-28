@@ -44,6 +44,9 @@ class PenView(context: Context, appContext: AppContext) :
   /** the pen erases, not only its eraser end */
   var eraser = false
   var eraserWidth = 1f
+  /** "ink": the pen writes or erases; "point": it points at the page, as for
+   * selecting, and fingers tap too */
+  var mode = INK
   var pageWidth = 1000f
     set(value) {
       field = value
@@ -59,6 +62,10 @@ class PenView(context: Context, appContext: AppContext) :
   /** when the pen comes down or lifts, not while it moves */
   private val onPenChange by EventDispatcher<Map<String, Any>>()
   private val onViewChange by EventDispatcher<Map<String, Any>> { 0 }
+  /** in the "point" mode: the pen comes down, lifts or is canceled, a finger taps */
+  private val onPoint by EventDispatcher<Map<String, Any>>()
+  /** in the "point" mode, for a worklet: the pen moves */
+  private val onPointMove by EventDispatcher<Map<String, Any>> { 0 }
 
   private val density = resources.displayMetrics.density
   private val ink = InProgressStrokesView(context)
@@ -98,23 +105,30 @@ class PenView(context: Context, appContext: AppContext) :
       MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
         // keeps React Native from sending every move to JavaScript
         NativeGestureUtil.notifyNativeGestureStarted(this, event)
-        if (isPen(event, index)) startStroke(event, index) else startTouch(event, index)
+        if (!isPen(event, index)) startTouch(event, index)
+        else if (mode == INK) startStroke(event, index)
+        else startPointing(event, index)
       }
       MotionEvent.ACTION_MOVE -> {
         val pen = penIndex(event)
-        if (pen >= 0) extendStroke(event, pen)
+        if (pen >= 0) {
+          if (isPointing) movePointing(event, pen) else extendStroke(event, pen)
+        }
         moveTouches(event)
       }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
         if (isPen(event, index)) {
-          if (isCanceled) cancelStroke(event) else finishStroke(event, index)
+          if (isPointing) endPointing(event, index, isCanceled)
+          else if (isCanceled) cancelStroke(event) else finishStroke(event, index)
         } else {
           endTouch(event.getPointerId(index), isCanceled)
         }
       // (the pen and the fingers can be separate streams of events)
       MotionEvent.ACTION_CANCEL ->
         for (i in 0 until event.pointerCount) {
-          if (isPen(event, i)) cancelStroke(event) else endTouch(event.getPointerId(i), true)
+          if (!isPen(event, i)) endTouch(event.getPointerId(i), true)
+          else if (isPointing) endPointing(event, i, true)
+          else cancelStroke(event)
         }
     }
     return true
@@ -158,7 +172,9 @@ class PenView(context: Context, appContext: AppContext) :
   private fun countPenPoints(event: MotionEvent) {
     if (event.actionMasked == MotionEvent.ACTION_CANCEL) return
     val index = penIndex(event)
-    if (index >= 0 && event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS && !eraser) {
+    if (index >= 0 && event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS && !eraser &&
+      !isPointing && mode == INK
+    ) {
       receivedPoints += event.historySize + 1
     }
   }
@@ -280,6 +296,42 @@ class PenView(context: Context, appContext: AppContext) :
     placeInk()
   }
 
+  // --- pointing --------------------------------------------------------------
+
+  private var isPointing = false
+
+  private fun startPointing(event: MotionEvent, index: Int) {
+    stopFling()
+    // what is touching the screen now is a palm, until it lifts
+    ignoredTouches += touches
+    touches.clear()
+    setMoving(false)
+    isPointing = true
+    onPenChange(mapOf("isDown" to true))
+    onPoint(pointAt("down", event.getX(index), event.getY(index), false, event))
+  }
+
+  private fun movePointing(event: MotionEvent, index: Int) =
+    onPointMove(pointAt("move", event.getX(index), event.getY(index), false, event))
+
+  private fun endPointing(event: MotionEvent, index: Int, isCanceled: Boolean) {
+    isPointing = false
+    val phase = if (isCanceled) "cancel" else "up"
+    onPoint(pointAt(phase, event.getX(index), event.getY(index), false, event))
+    onPenChange(mapOf("isDown" to false))
+  }
+
+  /** in page coordinates */
+  private fun pointAt(phase: String, viewX: Float, viewY: Float, isFinger: Boolean, event: MotionEvent?) =
+    mapOf(
+      "phase" to phase,
+      "x" to ((viewX - drawnX) / scale).toDouble(),
+      "y" to ((viewY - drawnY) / scale).toDouble(),
+      "isFinger" to isFinger,
+      "isSideButton" to (event != null &&
+        event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0)
+    )
+
   /** where the page was when the pen last came down */
   private var inkX = 0f
   private var inkY = 0f
@@ -323,6 +375,8 @@ class PenView(context: Context, appContext: AppContext) :
   private var lastTouch: Touch? = null
   private var hasZoomed = false
   private var startPosition = floatArrayOf(0f, 0f, 0f)
+  /** where one finger came down, while it may be a tap */
+  private var tap: Touch? = null
 
   private val scroller = OverScroller(context)
   private val velocity = VelocityTracker.obtain()
@@ -334,7 +388,7 @@ class PenView(context: Context, appContext: AppContext) :
       touches.clear()
       ignoredTouches.clear()
     }
-    if (penDown) {
+    if (penDown || isPointing) {
       ignoredTouches += id
       return
     }
@@ -344,6 +398,7 @@ class PenView(context: Context, appContext: AppContext) :
       hasZoomed = false
       startPosition = floatArrayOf(pageX, pageY, scale)
     }
+    tap = if (touches.isEmpty()) Touch(event.getX(index), event.getY(index), 0f) else null
     touches += id
     lastTouch = null
   }
@@ -385,6 +440,11 @@ class PenView(context: Context, appContext: AppContext) :
   private fun endTouch(id: Int, isCanceled: Boolean) {
     if (ignoredTouches.remove(id) || !touches.remove(id)) return
     lastTouch = null
+    val tapped = tap
+    tap = null
+    if (mode != INK && tapped != null && !isCanceled && !isMoving && touches.isEmpty()) {
+      onPoint(pointAt("tap", tapped.x, tapped.y, true, null))
+    }
     if (isCanceled) {
       // Android took it for a palm
       moveTo(startPosition[0], startPosition[1], startPosition[2])
@@ -475,5 +535,6 @@ class PenView(context: Context, appContext: AppContext) :
   private companion object {
     const val ERASER_COLOR = 0x40868e96
     const val MAX_ZOOM = 10f
+    const val INK = "ink"
   }
 }

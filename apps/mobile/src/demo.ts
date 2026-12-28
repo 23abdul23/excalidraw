@@ -38,12 +38,14 @@ export type Demo = {
   part: number | null;
   /** instead of the system's */
   theme: Theme | null;
+  /** to start with, instead of the pen */
+  tool: "select" | null;
 };
 
 /**
  * `excalli://demo/gallery` or `excalli://demo/blank`, with the options
- * `part=1` (of the gallery, to fit on a screen) and `theme=dark` or `light`:
- * `excalli://demo/gallery?part=2&theme=dark`
+ * `part=1` (of the gallery, to fit on a screen), `theme=dark` or `light`
+ * and `tool=select`: `excalli://demo/gallery?part=2&theme=dark`
  */
 export const getDemo = (url?: string | null): Demo | null => {
   const match =
@@ -63,6 +65,7 @@ export const getDemo = (url?: string | null): Demo | null => {
     name: match[1] as Demo["name"],
     part: part > 0 ? part : null,
     theme: theme === THEME.DARK || theme === THEME.LIGHT ? theme : null,
+    tool: options.get("tool") === "select" ? "select" : null,
   };
 };
 
@@ -343,7 +346,10 @@ export const makeGallery = (): ExcalidrawElement[] => {
 export const openDemo = ({
   name,
   part,
-}: Demo): Pick<NoteSession, "elements" | "save" | "getFile"> => {
+}: Pick<Demo, "name" | "part">): Pick<
+  NoteSession,
+  "elements" | "save" | "getFile"
+> => {
   let elements = name === "gallery" ? makeGallery() : [];
   if (part !== null) {
     const top = PARTS[part - 1] ?? Infinity;

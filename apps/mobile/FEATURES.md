@@ -16,7 +16,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] F04 Images drawn from the stored files, with crop, round corners and flip; grey while loading or missing. SVG images are drawn by Skia's own SVG module (not checked off the device)
 - [x] V05 Dark theme: follows the system theme; the drawing's colours inverted as on the website, dark bars. A change of the system theme shows when a note opens next
 - [x] F05 Hit testing: larger tolerance for a finger than for the pen (the engine's rules; used by selection, F06)
-- [ ] F06 Selection: tap selects, drag on empty canvas draws a box, add or remove with the pen's side button or a "multi-select" toggle; tap on empty canvas deselects
+- [x] F06 Selection: tap selects, drag on empty canvas draws a box, add or remove with the pen's side button or a "multi-select" toggle; tap on empty canvas deselects. Selected elements get a dashed box; the box being drawn follows the pen on the UI thread
 - [ ] F07 Move, resize, rotate: handles drawn small, touch targets at least 24 dp; "keep ratio" and "from centre" toggles replace Shift and Alt; the moving selection is drawn on the UI thread, JavaScript only on lift
 - [ ] F08 Delete: trash button in the selection bar
 - [ ] F09 Undo and redo for every change: buttons; two-finger tap undoes, three-finger tap redoes

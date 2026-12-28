@@ -18,7 +18,9 @@ import { PenView } from "../modules/pen";
 
 import { reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
+import { drawSelection } from "./render/drawSelection";
 import { decodeImage } from "./render/images";
+import { getSelectionBox, select } from "./selection";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
 import {
@@ -39,9 +41,16 @@ import { TestPanel } from "./TestPanel";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { Toolbar } from "./Toolbar";
 
-import type { PagePosition, PenStroke, PenViewRef } from "../modules/pen";
+import type {
+  PagePosition,
+  PenPoint,
+  PenStroke,
+  PenViewRef,
+} from "../modules/pen";
 import type { SaveStatus } from "./noteEditor";
 import type { Layer, PageItem } from "./pageCache";
+import type { SelectionDrag } from "./render/drawSelection";
+import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
 
@@ -56,8 +65,10 @@ const WARNINGS: Partial<Record<SaveStatus, string>> = {
  * drawn by their ids. */
 export const Editor = ({
   note,
+  startTool = "pen",
 }: {
   note: Pick<NoteSession, "elements" | "save" | "getFile">;
+  startTool?: Tool["kind"];
 }) => {
   // Kept while the note is open: drawing everything again would cost time.
   // shortcut: a change of the system's theme shows when a note opens next.
@@ -68,7 +79,11 @@ export const Editor = ({
     margin: toShown(LIGHT_PAGE.margin, theme),
   }));
   const penRef = useRef<PenViewRef>(null);
-  const [tool, setTool] = useState<Tool>({ ...DEFAULT_PEN, isEraser: false });
+  const [tool, setTool] = useState<Tool>({
+    ...DEFAULT_PEN,
+    kind: startTool,
+    isAdding: false,
+  });
   const [isTesting, setIsTesting] = useState(false);
   const [hasPressure, setHasPressure] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -81,6 +96,9 @@ export const Editor = ({
     isMoving: false,
   });
   const topBand = useSharedValue(0);
+  const selectionBoxes = useSharedValue<SelectionBox[]>([]);
+  const selectionDrag = useSharedValue<SelectionDrag | null>(null);
+  const selectedIds = useRef<ReadonlySet<string>>(new Set());
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
@@ -184,12 +202,64 @@ export const Editor = ({
     }
   };
 
+  /** Selects these elements, of those still there. */
+  const setSelection = (ids: Iterable<string>) => {
+    const elementsMap = editor.getElementsMap();
+    const elements = [...ids].flatMap((id) => {
+      const element = editor.getElement(id);
+      return element ? [element] : [];
+    });
+    selectedIds.current = new Set(elements.map(({ id }) => id));
+    selectionBoxes.value = elements.map((element) =>
+      getSelectionBox(element, elementsMap),
+    );
+  };
+
   const [editor] = useState(
     () =>
       new NoteEditor(note, (ids) => {
         update(ids);
+        // (undo can take selected elements away, or move them)
+        if (ids.some((id) => selectedIds.current.has(id))) {
+          setSelection(selectedIds.current);
+        }
         refresh();
       }),
+  );
+
+  const changeTool = (newTool: Tool) => {
+    if (newTool.kind !== "select") {
+      setSelection([]);
+    }
+    setTool(newTool);
+  };
+
+  const onSelect = (
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+    isFinger: boolean,
+    isSideButton: boolean,
+  ) => {
+    const elements = editor.getIds().flatMap((id) => {
+      const element = editor.getElement(id);
+      return element ? [element] : [];
+    });
+    setSelection(
+      select(elements, start, end, {
+        zoom: position.value.scale,
+        isFinger,
+        selectedIds: selectedIds.current,
+        isAdding: tool.isAdding || isSideButton,
+      }),
+    );
+  };
+  // (the worklet keeps the function it was made with)
+  const onSelectNow = useRef(onSelect);
+  onSelectNow.current = onSelect;
+  const [selectOnRN] = useState(
+    () =>
+      (...args: Parameters<typeof onSelect>) =>
+        onSelectNow.current(...args),
   );
 
   // a few at a time, so that writing is possible meanwhile
@@ -272,6 +342,37 @@ export const Editor = ({
     ["onViewChange"],
   );
 
+  // the box follows the pen on this thread; JavaScript selects once it lifts
+  const onPoint = useEvent<PenPoint>(
+    ({ phase, x, y, isFinger, isSideButton }) => {
+      "worklet";
+      try {
+        const drag = selectionDrag.value;
+        if (phase === "down") {
+          selectionDrag.value = { x0: x, y0: y, x1: x, y1: y };
+        } else if (phase === "move" && drag) {
+          selectionDrag.value = { ...drag, x1: x, y1: y };
+        } else if (phase === "up" && drag) {
+          selectionDrag.value = null;
+          scheduleOnRN(
+            selectOnRN,
+            { x: drag.x0, y: drag.y0 },
+            { x, y },
+            false,
+            isSideButton,
+          );
+        } else if (phase === "tap") {
+          scheduleOnRN(selectOnRN, { x, y }, { x, y }, isFinger, false);
+        } else {
+          selectionDrag.value = null;
+        }
+      } catch (error) {
+        scheduleOnRN(reportError, `onPoint: ${error}`);
+      }
+    },
+    ["onPoint", "onPointMove"],
+  );
+
   const picture = useDerivedValue(() =>
     createPicture((canvas) => {
       try {
@@ -280,6 +381,12 @@ export const Editor = ({
           pageHeight,
           colors,
         });
+        drawSelection(
+          canvas,
+          selectionBoxes.value,
+          selectionDrag.value,
+          position.value.scale,
+        );
       } catch (error) {
         scheduleOnRN(reportError, `drawPage: ${error}`);
       }
@@ -297,7 +404,7 @@ export const Editor = ({
         />
         <Toolbar
           tool={tool}
-          onToolChange={setTool}
+          onToolChange={changeTool}
           status={editor.status}
           onUndo={editor.canUndo ? () => editor.undo() : null}
           onRedo={editor.canRedo ? () => editor.redo() : null}
@@ -318,13 +425,16 @@ export const Editor = ({
             brushWidth={getBrushWidth(tool.width, hasPressure)}
             pressurePen={hasPressure}
             inkColor={toShown(tool.color, theme)}
-            eraser={tool.isEraser}
+            eraser={tool.kind === "eraser"}
+            mode={tool.kind === "select" ? "point" : "ink"}
             eraserWidth={ERASER_WIDTH}
             pageWidth={PAGE_WIDTH}
             pageHeight={pageHeight}
             onStroke={({ nativeEvent }) => onStroke(nativeEvent)}
             onPenChange={({ nativeEvent }) => setPenDown(nativeEvent.isDown)}
             onViewChange={onViewChange}
+            onPoint={onPoint}
+            onPointMove={onPoint}
           />
           {isTesting && (
             <TestPanel

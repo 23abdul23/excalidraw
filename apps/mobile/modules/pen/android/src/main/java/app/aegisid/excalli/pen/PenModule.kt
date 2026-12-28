@@ -20,13 +20,14 @@ class PenModule : Module() {
     }
 
     View(PenView::class) {
-      Events("onStroke", "onPenChange", "onViewChange")
+      Events("onStroke", "onPenChange", "onViewChange", "onPoint", "onPointMove")
 
       Prop("brushWidth") { view: PenView, value: Float -> view.brushWidth = value }
       Prop("pressurePen") { view: PenView, value: Boolean -> view.pressurePen = value }
       Prop("inkColor") { view: PenView, value: String -> view.inkColor = Color.parseColor(value) }
       Prop("eraser") { view: PenView, value: Boolean -> view.eraser = value }
       Prop("eraserWidth") { view: PenView, value: Float -> view.eraserWidth = value }
+      Prop("mode") { view: PenView, value: String? -> view.mode = value ?: "ink" }
       Prop("pageWidth") { view: PenView, value: Float -> view.pageWidth = value }
       Prop("pageHeight") { view: PenView, value: Float -> view.pageHeight = value }
 
