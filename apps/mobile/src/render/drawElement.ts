@@ -9,6 +9,8 @@ import { PaintStyle, Skia, StrokeCap, StrokeJoin } from "react-native-skia";
 
 import { getStrokePath } from "../strokePath";
 
+import { drawText } from "./text";
+
 import type {
   ElementsMap,
   ExcalidrawFreeDrawElement,
@@ -43,6 +45,7 @@ const SHAPES = new Set([
   "line",
   "arrow",
   "freedraw",
+  "text",
 ]);
 
 export const canDraw = (element: NonDeletedExcalidrawElement) =>
@@ -145,6 +148,8 @@ export const drawElement = (
   canvas.translate(element.x - cx, element.y - cy);
   if (element.type === "freedraw") {
     drawFreedraw(canvas, element);
+  } else if (element.type === "text") {
+    drawText(canvas, element);
   } else {
     const shape = ShapeCache.generateElementShape(
       element as Parameters<typeof ShapeCache.generateElementShape>[0],

@@ -1,0 +1,103 @@
+import { getFontString, getVerticalOffset } from "@excalidraw/common";
+import {
+  getLineHeightInPx,
+  setCustomTextMetricsProvider,
+} from "@excalidraw/element";
+import { Skia } from "react-native-skia";
+
+import FONT_FILES from "../../assets/fonts/files.json";
+
+import type { ExcalidrawTextElement } from "@excalidraw/element/types";
+import type {
+  SkCanvas,
+  SkData,
+  SkTypefaceFontProvider,
+} from "react-native-skia";
+
+/** Android's own fonts, for what the app's fonts lack (Chinese, emoji, ...) */
+const SYSTEM_FAMILIES = new Set(["sans-serif", "monospace"]);
+
+let fonts: SkTypefaceFontProvider | null = null;
+
+/**
+ * Makes the app's fonts available for drawing and measuring. Each file has a
+ * family of its own, as Skia takes only the first file of a family, while the
+ * website splits a font into files by script.
+ */
+export const registerFonts = (read: (file: string) => SkData) => {
+  const provider = Skia.TypefaceFontProvider.Make();
+  for (const file of Object.values(FONT_FILES).flat()) {
+    provider.registerFont(Skia.Typeface.MakeFromData(read(file)), file);
+  }
+  fonts = provider;
+  // the engine measures with this, to wrap text and size its elements
+  setCustomTextMetricsProvider({
+    getLineWidth: (text, font) => makeLine(text, font).getMaxIntrinsicWidth(),
+  });
+};
+
+/** the files of each family of a CSS font string, such as the engine makes */
+const parseFont = (font: string) => {
+  const [, size, families] = /^([\d.]+)px (.*)$/.exec(font) ?? ["", "20", ""];
+  return {
+    fontSize: Number(size),
+    fontFamilies: families
+      .split(",")
+      .map((family) => family.trim())
+      .flatMap((family) =>
+        family in FONT_FILES
+          ? FONT_FILES[family as keyof typeof FONT_FILES]
+          : SYSTEM_FAMILIES.has(family)
+          ? [family]
+          : [],
+      ),
+  };
+};
+
+/** one line of text, laid out without wrapping */
+const makeLine = (text: string, font: string, color = "#000000") => {
+  if (!fonts) {
+    throw new Error("The fonts aren't loaded");
+  }
+  const paragraph = Skia.ParagraphBuilder.Make({}, fonts)
+    .pushStyle({ ...parseFont(font), color: Skia.Color(color) })
+    .addText(text)
+    .build();
+  paragraph.layout(1e6);
+  return paragraph;
+};
+
+/**
+ * Draws a text element from its position, as the website does: line by line,
+ * each on its baseline, aligned within the element's width.
+ */
+export const drawText = (canvas: SkCanvas, element: ExcalidrawTextElement) => {
+  const font = getFontString(element);
+  const lineHeight = getLineHeightInPx(element.fontSize, element.lineHeight);
+  const baseline = getVerticalOffset(
+    element.fontFamily,
+    element.fontSize,
+    lineHeight,
+  );
+  const align =
+    element.textAlign === "center"
+      ? 0.5
+      : element.textAlign === "right"
+      ? 1
+      : 0;
+  element.text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .forEach((text, i) => {
+      if (!text) {
+        return;
+      }
+      const line = makeLine(text, font, element.strokeColor);
+      const [{ baseline: ascent }] = line.getLineMetrics();
+      line.paint(
+        canvas,
+        align * (element.width - line.getMaxIntrinsicWidth()),
+        i * lineHeight + baseline - ascent,
+      );
+    });
+};

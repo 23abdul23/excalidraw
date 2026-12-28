@@ -6,17 +6,30 @@ import { getDemoName, openDemo } from "./demo";
 import { Editor } from "./Editor";
 import { logError } from "./errors";
 import { PAGE_WIDTH } from "./pageCache";
+import { loadFonts } from "./render/loadFonts";
 import { getNotes } from "./storage/getNotes";
 import { openLastNote } from "./storage/lastNote";
 
 import type { NoteSession } from "./storage/notes";
 
-const load = async () =>
-  openLastNote(await getNotes(), {
+/** before any text is drawn or measured */
+let fonts: Promise<void> | null = null;
+const getFonts = () => {
+  fonts ??= loadFonts().catch((error) => {
+    fonts = null;
+    throw error;
+  });
+  return fonts;
+};
+
+const load = async () => {
+  await getFonts();
+  return openLastNote(await getNotes(), {
     x: 0,
     y: 0,
     width: PAGE_WIDTH,
   });
+};
 
 type Demo = { scene: ReturnType<typeof openDemo>; key: number };
 
@@ -35,7 +48,10 @@ export const App = () => {
     const showDemo = (url?: string | null) => {
       const name = getDemoName(url);
       if (name) {
-        setDemo({ scene: openDemo(name), key: Date.now() });
+        getFonts().then(
+          () => setDemo({ scene: openDemo(name), key: Date.now() }),
+          (reason) => setError(logError(reason)),
+        );
       }
       return name;
     };

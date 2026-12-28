@@ -13,27 +13,18 @@ import type { SkCanvas } from "react-native-skia";
 
 vi.mock("react-native", () => ({ PixelRatio: { get: () => 2 } }));
 
-// Real Skia, compiled to WebAssembly and drawing on the CPU
-vi.mock("react-native-skia", async () => {
-  const { createRequire } = await import("node:module");
-  const requireHere = createRequire(import.meta.url);
-  const root = requireHere
-    .resolve("react-native-skia/package.json")
-    .replace("package.json", "");
-  const requireSkia = createRequire(`${root}package.json`);
-  const init = requireSkia("canvaskit-wasm/bin/full/canvaskit");
-  const { JsiSkApi } = requireSkia(`${root}lib/commonjs/skia/web`);
-  const types = requireSkia(`${root}lib/commonjs/skia/types`);
-  return { ...types, Skia: JsiSkApi(await init()) };
-});
+vi.mock("react-native-skia", () =>
+  import("../testing/skia").then((skia) => skia.loadSkia()),
+);
 
+await (await import("../testing/skia")).loadFonts();
 const { Skia, ClipOp } = await import("react-native-skia");
 
 const gallery = makeGallery() as NonDeletedExcalidrawElement[];
 const elementsMap = arrayToMap(gallery);
 
 const WIDTH = 1000;
-const HEIGHT = 1300;
+const HEIGHT = 1800;
 
 const draw = (paint: (canvas: SkCanvas) => void) => {
   const surface = Skia.Surface.MakeRaster(WIDTH, HEIGHT)!;
@@ -85,13 +76,16 @@ describe("drawElement", () => {
         canvas.drawPicture(picture);
       });
       const pixels = (await free.readPixels()) as Uint8Array;
-      expect(countInk(pixels), element.type).toBeGreaterThan(50);
+      // (Liberation Sans is Android's sans-serif, which these tests lack)
+      if (!("fontFamily" in element && element.fontFamily === 9)) {
+        expect(countInk(pixels), element.type).toBeGreaterThan(50);
+      }
       expect(
         countDifferences(pixels, (await clipped.readPixels()) as Uint8Array),
         `${element.type} ${element.id}`,
       ).toBe(0);
     }
-  });
+  }, 30_000);
 
   it("turns an element about its centre", () => {
     const [rectangle] = gallery;

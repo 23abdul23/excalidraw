@@ -1,5 +1,6 @@
-import { COLOR_PALETTE, ROUNDNESS } from "@excalidraw/common";
+import { COLOR_PALETTE, FONT_FAMILY, ROUNDNESS } from "@excalidraw/common";
 import {
+  convertToExcalidrawElements,
   newArrowElement,
   newElement,
   newLinearElement,
@@ -208,6 +209,48 @@ export const makeGallery = (): ExcalidrawElement[] => {
       true,
       { color: blue[4], width: 2 },
     ),
+  );
+
+  // text in each font, aligned, and as a label in a shape
+  const fonts = [
+    "Excalifont",
+    "Virgil",
+    "Nunito",
+    "Lilita One",
+    "Comic Shanns",
+    "Cascadia",
+    "Assistant",
+    "Liberation Sans",
+  ] as const;
+  elements.push(
+    ...convertToExcalidrawElements([
+      ...fonts.map((font, i) => ({
+        type: "text" as const,
+        x: 30 + 480 * (i % 2),
+        y: 1320 + 50 * Math.floor(i / 2),
+        text: `${font}: Hello, Привет, ő`,
+        fontFamily: FONT_FAMILY[font],
+        fontSize: 24,
+      })),
+      ...(["left", "center", "right"] as const).map((textAlign, i) => ({
+        type: "text" as const,
+        x: 30 + 320 * i,
+        y: 1540,
+        text: `${textAlign}\naligned`,
+        textAlign,
+        fontSize: 20,
+      })),
+      {
+        type: "rectangle",
+        x: 30,
+        y: 1640,
+        width: 300,
+        height: 100,
+        backgroundColor: blue[1],
+        fillStyle: "solid",
+        label: { text: "A label that wraps inside its shape" },
+      },
+    ]),
   );
 
   // the same look in every screenshot
