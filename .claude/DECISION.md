@@ -105,3 +105,15 @@ Only the entries for the native app. The full file, with the website's decisions
 - Open for the user: adding `apps/mobile/` to `.eslintignore` and the exclude list in `vitest.config.mts` (needed before merging to `master`); Android's automatic backup (`allowBackup`, on now); the final app id; the signing key.
 - The website's scrollable page (47ea3e85) exists only in the local `master` on the Windows computer. It is not pushed.
 - Set-up on a new machine: Node 22.13 or later and pnpm; clone to `~/excalidraw-mobile` on branch `mobile-trial`; `pnpm install --frozen-lockfile` in the root, then in `apps/mobile`; in `apps/mobile`, `pnpm typecheck` and `pnpm test`. APKs are built by GitHub on every push to `mobile-trial`.
+
+## 2026-12-28: Autonomous build to feature parity on the home server (requested by the user)
+
+- The user asked for full Excalidraw and System Design parity on the tablet, then the top 10 researched features, working without asking. Push to `mobile-trial` only, never force, `master` is read-only, one feature per commit, wait for the Actions run after every push, revert a feature after 3 failures of the same problem.
+- Defaults the user accepted: live collaboration and share links are blocked (they need a server); AI text-to-diagram is blocked (paid API); Mermaid to diagram is built; app id `app.aegisid.excalli.trial` and the template's public debug key stay, so each APK installs over the tested one and keeps the notes.
+- GitHub access: `gh` installed on the server, logged in by the user with a classic token (broad scopes; only push and Actions reads are used). Pushes go from the worktree `.claude/worktrees/tablet` (branch `tablet-work`, from `origin/mobile-trial`) with `git push origin HEAD:mobile-trial`. `~/excalidraw-mobile` does not exist here.
+- The server has 3 GB of RAM and no emulator, so APKs are built only by GitHub. "Works" for a FEATURES.md tick means: unit tests for its logic pass, the Actions build is green, and the emulator start-up check passes, plus emulator screenshots where the workflow takes them. Nothing can be tried with a real pen here; the final report gives the user a tablet checklist.
+- FEATURES.md lives in `apps/mobile/FEATURES.md`, so that `mobile` owns it and ticks items.
+- The Phase 2 research may run early, but its features are added to FEATURES.md and built only after the Phase 1 build is green.
+- CI waits: `mobile` may write the next feature while a run is going, but nothing new is pushed until the current run is green.
+- The ponytail plugin is not installed on this server (no skill, no cache), so teammates cannot run its skill or review. They keep changes minimal by hand.
+- Emulator evidence: `.github/mobile-trial/emulator-job.sh` runs the start-up check, then `screens.sh` takes screenshots (launch, `excalli://demo/gallery`, `excalli://demo/blank` with adb swipes) and logcat, uploaded as `screens-<sha>`. Only the start-up check decides pass or fail. The screen is set to 2800x1980 at density 320 after the check.

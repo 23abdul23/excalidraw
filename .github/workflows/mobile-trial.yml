@@ -85,4 +85,12 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          script: bash .github/mobile-trial/start-app.sh
+          script: bash .github/mobile-trial/emulator-job.sh
+      # evidence of what the app draws, also when the check above failed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: screens-${{ github.sha }}
+          path: screens
+          retention-days: 7
+          if-no-files-found: ignore
