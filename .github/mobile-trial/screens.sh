@@ -19,10 +19,14 @@ shot 01-launch
 adb shell wm size 2800x1980
 adb shell wm density 320
 
-# the remote shell would glob the `?` of the link, so it is quoted for it too
+# the remote shell would glob the `?` and run the `&` of the link, so it is quoted for it too
 for part in 1 2 3; do
   link "'excalli://demo/gallery?part=$part'"
   shot "02-gallery-$part"
+done
+for part in 1 2 3; do
+  link "'excalli://demo/gallery?part=$part&theme=dark'"
+  shot "04-dark-$part"
 done
 
 link excalli://demo/blank
