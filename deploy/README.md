@@ -1,6 +1,6 @@
 # Deploying to the production server
 
-Every push to `master` is checked and published as `ghcr.io/23abdul23/excalidraw:latest` by [`master.yml`](../.github/workflows/master.yml). The server checks for a new image every minute and runs it. If the new image doesn't become healthy, the server goes back to the previous one and doesn't try that image again. The site is down for a few seconds during an update, and for about 45 seconds when it is rolled back.
+Every push to `master` is checked and published as `ghcr.io/23abdul23/excalidraw:latest` by [`master.yml`](../.github/workflows/master.yml), unless it changes only `apps/mobile/`. The server checks for a new image every minute and runs it. If the new image doesn't become healthy, the server goes back to the previous one and doesn't try that image again. The site is down for a few seconds during an update, and for about 45 seconds when it is rolled back.
 
 GitHub never connects to the server: the server only makes outgoing requests.
 

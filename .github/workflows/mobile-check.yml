@@ -1,0 +1,54 @@
+name: Mobile check
+
+# Checks the tablet app, also when a change to the engine could break it.
+# Builds no APK.
+# Do not make this a required check: when the path filter skips it, it stays
+# "Pending" and blocks the pull request.
+
+on:
+  push:
+    branches: master
+    paths: &paths
+      - "apps/mobile/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/mobile-check.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            apps/mobile/pnpm-lock.yaml
+      # the app bundles the engine's sources, which need the root packages
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/mobile
+      - run: pnpm typecheck
+        working-directory: apps/mobile
+      - run: pnpm test
+        working-directory: apps/mobile
+      - name: Bundle the JavaScript
+        run: pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/bundle"
+        working-directory: apps/mobile

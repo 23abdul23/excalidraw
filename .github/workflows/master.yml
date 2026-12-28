@@ -2,11 +2,16 @@ name: Check and publish
 
 # Every push to master is checked and, if that passes, published as a Docker
 # image. The production server pulls `latest` (see deploy/README.md).
+# A push that changes only the tablet app (apps/mobile/) is skipped.
 # Pull requests are only checked.
 
 on:
   push:
     branches: master
+    # Skipped only if every file of the push is in here. Not for pull_request:
+    # a skipped check that is required would block the merge.
+    paths-ignore:
+      - "apps/mobile/**"
   pull_request:
   workflow_dispatch:
 
