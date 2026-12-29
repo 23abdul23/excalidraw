@@ -6,6 +6,7 @@ const { getDefaultConfig } = require("expo/metro-config");
 const repo = path.resolve(__dirname, "../..");
 const config = getDefaultConfig(__dirname);
 const RESTORE = path.join(repo, "packages/excalidraw/data/restore.ts");
+const LASSO = path.join(repo, "packages/excalidraw/lasso/utils.ts");
 
 config.watchFolders = [
   path.join(repo, "packages"),
@@ -22,6 +23,9 @@ config.resolver.resolveRequest = (context, name, platform) => {
   // (see src/types/restore.d.ts)
   if (name === "excalidraw-restore") {
     return { type: "sourceFile", filePath: RESTORE };
+  }
+  if (name === "excalidraw-lasso") {
+    return { type: "sourceFile", filePath: LASSO };
   }
   // the engine's `exports` map subpaths to .js names, while the files are .ts
   const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);

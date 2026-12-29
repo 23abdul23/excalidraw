@@ -1,8 +1,11 @@
 import {
   getElementAbsoluteCoords,
   getElementBounds,
+  getElementLineSegments,
   isTextElement,
 } from "@excalidraw/element";
+import { pointFrom } from "@excalidraw/math";
+import { getLassoSelectedElementIds } from "excalidraw-lasso";
 
 import { getElementAt } from "./hitTest";
 
@@ -10,6 +13,7 @@ import type {
   ElementsMap,
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
+import type { GlobalPoint } from "@excalidraw/math/types";
 import type { HitOptions } from "./hitTest";
 
 type Point = { x: number; y: number };
@@ -61,6 +65,50 @@ export const select = (
   return new Set([
     ...(isAdding ? selectedIds : []),
     ...inside.map(({ id }) => id),
+  ]);
+};
+
+/**
+ * The elements inside a loop (x, y, x, y...), by the website's rules: wholly
+ * inside and not crossed by it, groups only whole. While adding, they are
+ * added to what was selected. A loop shorter than a tap is a tap.
+ */
+export const lassoSelect = (
+  elements: readonly NonDeletedExcalidrawElement[],
+  loop: readonly number[],
+  options: HitOptions & { selectedIds: ReadonlySet<string>; isAdding: boolean },
+): Set<string> => {
+  const xs = loop.filter((_, i) => i % 2 === 0);
+  const ys = loop.filter((_, i) => i % 2 === 1);
+  const start = { x: xs[0], y: ys[0] };
+  const size = Math.hypot(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...ys) - Math.min(...ys),
+  );
+  if (size * options.zoom < TAP_SLOP) {
+    return select(elements, start, start, options);
+  }
+  const elementsMap = new Map(
+    elements.map((element) => [element.id, element]),
+  ) as unknown as ElementsMap;
+  const { selectedElementIds } = getLassoSelectedElementIds({
+    lassoPath: xs.map((x, i) => pointFrom<GlobalPoint>(x, ys[i])),
+    elements,
+    elementsMap,
+    // only for the elements near the loop, which is all it asks for
+    elementsSegments: {
+      get: (id: string) => {
+        const element = elementsMap.get(id);
+        return element && getElementLineSegments(element, elementsMap);
+      },
+    } as Map<string, ReturnType<typeof getElementLineSegments>>,
+    intersectedElements: new Set(),
+    enclosedElements: new Set(),
+    simplifyDistance: 5 / options.zoom,
+  });
+  return new Set([
+    ...(options.isAdding ? options.selectedIds : []),
+    ...selectedElementIds,
   ]);
 };
 

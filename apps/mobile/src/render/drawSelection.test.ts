@@ -39,9 +39,27 @@ describe("drawSelection", () => {
   });
 
   it("tints the box being drawn", async () => {
-    const row = await drawRow(100, [], { x0: 80, y0: 80, x1: 20, y1: 20 }, 2);
+    const row = await drawRow(
+      100,
+      [],
+      { x0: 80, y0: 80, x1: 20, y1: 20, loop: null },
+      2,
+    );
     expect(isWhite(row[100])).toBe(false);
     expect(isWhite(row[180])).toBe(true);
+  });
+
+  it("tints the lasso's loop", async () => {
+    // a triangle from 10, 10 down to 10..90 at y 90; row 100 (y 50) is 10..50
+    const loop = [10, 10, 90, 90, 10, 90];
+    const row = await drawRow(
+      100,
+      [],
+      { x0: 10, y0: 10, x1: 10, y1: 90, loop },
+      2,
+    );
+    expect(isWhite(row[60])).toBe(false);
+    expect(isWhite(row[140])).toBe(true);
   });
 
   it("draws a dashed box around a selected element, with some space", async () => {

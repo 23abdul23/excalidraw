@@ -5,8 +5,17 @@ import { getFrame, getHandles, HANDLE_SIZE } from "../selection";
 
 import type { HandleType, SelectionBox } from "../selection";
 
-/** the box being drawn to select, in page coordinates */
-export type SelectionDrag = { x0: number; y0: number; x1: number; y1: number };
+/**
+ * the box being drawn to select, in page coordinates; or the loop of a lasso
+ * (x, y, x, y...)
+ */
+export type SelectionDrag = {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  loop: number[] | null;
+};
 
 /**
  * How the selected elements are being moved, resized or turned, and how
@@ -111,7 +120,19 @@ export const drawSelection = (
   paint.setColor(Skia.Color(SELECTION_COLOR));
   paint.setStrokeWidth(1.5 / scale);
   const padding = 6 / scale;
-  if (drag) {
+  if (drag?.loop) {
+    const fill = Skia.Paint();
+    fill.setColor(Skia.Color(SELECTION_COLOR));
+    fill.setAlphaf(0.1);
+    const builder = Skia.PathBuilder.Make();
+    builder.moveTo(drag.loop[0], drag.loop[1]);
+    for (let i = 2; i < drag.loop.length; i += 2) {
+      builder.lineTo(drag.loop[i], drag.loop[i + 1]);
+    }
+    const path = builder.close().detach();
+    canvas.drawPath(path, fill);
+    canvas.drawPath(path, paint);
+  } else if (drag) {
     const fill = Skia.Paint();
     fill.setColor(Skia.Color(SELECTION_COLOR));
     fill.setAlphaf(0.1);

@@ -16,6 +16,8 @@ export type Tool = Pen & {
   keepRatio: boolean;
   /** resizing keeps the centre (Alt on the website) */
   fromCenter: boolean;
+  /** a pen drag on the paper draws a box, not a lasso */
+  isBox: boolean;
   /** one finger writes like the pen (palms may then write too) */
   fingerDraws: boolean;
 };
@@ -63,6 +65,11 @@ export const Toolbar = ({
       </View>
       {tool.kind === "select" && (
         <View style={styles.group}>
+          <Button
+            label="Box select"
+            isSelected={tool.isBox}
+            onPress={() => onToolChange({ ...tool, isBox: !tool.isBox })}
+          />
           <Button
             label="Add to selection"
             isSelected={tool.isAdding}

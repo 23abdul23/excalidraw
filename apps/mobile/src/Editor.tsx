@@ -34,6 +34,7 @@ import {
   getSelectionBox,
   isInBoxes,
   isSelectable,
+  lassoSelect,
   select,
   TAP_SLOP,
   withLabels,
@@ -132,6 +133,7 @@ export const Editor = ({
     isAdding: false,
     keepRatio: false,
     fromCenter: false,
+    isBox: false,
     fingerDraws: false,
   });
   const [isTesting, setIsTesting] = useState(false);
@@ -152,6 +154,7 @@ export const Editor = ({
   const selectionMove = useSharedValue<SelectionMove | null>(null);
   // (for the worklet)
   const keepRatio = useSharedValue(false);
+  const isBox = useSharedValue(false);
   const fromCenter = useSharedValue(false);
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
@@ -364,6 +367,7 @@ export const Editor = ({
 
   const changeTool = (newTool: Tool) => {
     keepRatio.value = newTool.keepRatio;
+    isBox.value = newTool.isBox;
     fromCenter.value = newTool.fromCenter;
     if (newTool.kind !== "select") {
       setSelection([]);
@@ -387,6 +391,16 @@ export const Editor = ({
     );
   };
   const selectOnRN = useStable(onSelect);
+  const lassoOnRN = useStable((loop: number[], isSideButton: boolean) =>
+    setSelection(
+      lassoSelect(getShownElements(), loop, {
+        zoom: position.value.scale,
+        isFinger: false,
+        selectedIds: selectedIds.current,
+        isAdding: tool.isAdding || isSideButton,
+      }),
+    ),
+  );
 
   // the menu of what is held, or of the page
   const openMenu = useStable((x: number, y: number, isFinger: boolean) => {
@@ -615,7 +629,13 @@ export const Editor = ({
           };
           scheduleOnRN(hideMoved);
         } else if (phase === "down") {
-          selectionDrag.value = { x0: x, y0: y, x1: x, y1: y };
+          selectionDrag.value = {
+            x0: x,
+            y0: y,
+            x1: x,
+            y1: y,
+            loop: isBox.value ? null : [x, y],
+          };
         } else if (move && phase !== "tap") {
           const point = phase === "cancel" ? move.start : { x, y };
           selectionMove.value = { ...move, point };
@@ -632,7 +652,15 @@ export const Editor = ({
             );
           }
         } else if (phase === "move" && drag) {
-          selectionDrag.value = { ...drag, x1: x, y1: y };
+          selectionDrag.value = {
+            ...drag,
+            x1: x,
+            y1: y,
+            loop: drag.loop && [...drag.loop, x, y],
+          };
+        } else if (phase === "up" && drag?.loop) {
+          selectionDrag.value = null;
+          scheduleOnRN(lassoOnRN, [...drag.loop, x, y], isSideButton);
         } else if (phase === "up" && drag) {
           selectionDrag.value = null;
           scheduleOnRN(

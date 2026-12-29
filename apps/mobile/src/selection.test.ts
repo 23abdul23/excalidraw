@@ -8,6 +8,7 @@ import {
   getSelectionBox,
   isInBoxes,
   isSelectable,
+  lassoSelect,
   placeBar,
   select,
   withLabels,
@@ -219,5 +220,44 @@ describe("isSelectable", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("lassoSelect", () => {
+  const lasso = (
+    loop: number[],
+    { selected = [] as string[], isAdding = false } = {},
+  ) => [
+    ...lassoSelect(elements, loop, {
+      zoom: 1,
+      isFinger: false,
+      selectedIds: new Set(selected),
+      isAdding,
+    }),
+  ];
+
+  it("selects what the loop wholly holds, never what is locked", () => {
+    // around a and b, and over the locked diamond
+    const around = [-20, -20, 600, -20, 600, 120, -20, 120];
+    expect(lasso(around).sort()).toEqual(["a", "b"]);
+    // around a only
+    expect(lasso([-20, -20, 150, -20, 150, 150, -20, 150])).toEqual(["a"]);
+  });
+
+  it("leaves out what the loop crosses", () => {
+    expect(lasso([-20, -20, 50, -20, 50, 120, -20, 120])).toEqual([]);
+  });
+
+  it("adds while adding", () => {
+    expect(
+      lasso([180, -20, 320, -20, 320, 120, 180, 120], {
+        selected: ["a"],
+        isAdding: true,
+      }).sort(),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("takes a tiny loop for a tap", () => {
+    expect(lasso([0, 50, 2, 51, 1, 52])).toEqual(["a"]);
   });
 });

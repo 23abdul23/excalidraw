@@ -13,3 +13,23 @@ declare module "excalidraw-restore" {
     existingElementsMap: Readonly<ElementsMap> | null | undefined,
   ) => T | null;
 }
+
+// `packages/excalidraw/lasso/utils.ts`, the website's lasso rules, likewise.
+declare module "excalidraw-lasso" {
+  import type {
+    ElementsMap,
+    ExcalidrawElement,
+  } from "@excalidraw/element/types";
+  import type { GlobalPoint, LineSegment } from "@excalidraw/math/types";
+
+  export const getLassoSelectedElementIds: (input: {
+    lassoPath: GlobalPoint[];
+    elements: readonly ExcalidrawElement[];
+    elementsMap: ElementsMap;
+    elementsSegments: Map<string, LineSegment<GlobalPoint>[]>;
+    intersectedElements: Set<string>;
+    enclosedElements: Set<string>;
+    simplifyDistance?: number;
+    mode?: "contain" | "overlap";
+  }) => { selectedElementIds: string[] };
+}

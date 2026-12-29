@@ -11,6 +11,9 @@ export default defineConfig({
       "excalidraw-restore": fileURLToPath(
         new URL("../../packages/excalidraw/data/restore.ts", import.meta.url),
       ),
+      "excalidraw-lasso": fileURLToPath(
+        new URL("../../packages/excalidraw/lasso/utils.ts", import.meta.url),
+      ),
     },
   },
   test: { environment: "node" },
