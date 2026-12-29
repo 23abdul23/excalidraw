@@ -143,20 +143,36 @@ export class NoteEditor {
   }
 
   /**
-   * Adds a new element on top, and saves `changed` as `transform` does (as
+   * Adds a new element (on top, or below `belowId`), and saves `changed` as `transform` does (as
    * shapes an arrow binds to), in one step. Resolves once it is saved, or its
    * first write has failed.
    */
   add(
     added: ExcalidrawElement,
     changed: readonly NonDeletedExcalidrawElement[] = [],
+    /** goes just below this element, as a bucket fill; else on top */
+    belowId?: string,
   ) {
-    const element = { ...added };
-    syncMovedIndices(
-      this.top ? [this.top, element] : [element],
-      arrayToMap([element]),
-    );
-    this.top = element as OrderedExcalidrawElement;
+    const element = { ...added } as OrderedExcalidrawElement;
+    const ordered = [...this.elements.values()];
+    const at = belowId ? ordered.findIndex(({ id }) => id === belowId) : -1;
+    if (at < 0) {
+      syncMovedIndices(
+        this.top ? [this.top, element] : [element],
+        arrayToMap([element]),
+      );
+      this.top = element;
+    } else {
+      // (only the new one gets an index, between its neighbours)
+      syncMovedIndices(
+        at > 0
+          ? [ordered[at - 1], element, ordered[at]]
+          : [element, ordered[at]],
+        arrayToMap([element]),
+      );
+      ordered.splice(at, 0, element);
+      this.elements = new Map(ordered.map((each) => [each.id, each]));
+    }
     const step = this.getPatches(changed);
     const patched = this.patch(step, "after");
     step.set(element.id, {
@@ -164,7 +180,7 @@ export class NoteEditor {
       after: { isDeleted: false },
     });
     this.addStep(step);
-    return this.change([this.top, ...patched]);
+    return this.change([element, ...patched]);
   }
 
   /** Deletes the elements that the eraser's points (x, y, pressure) touch. */

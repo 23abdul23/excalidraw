@@ -26,6 +26,16 @@ export const logError = (error: unknown) => {
   return text;
 };
 
+/**
+ * For a worklet's error, which only a string can carry to JavaScript: the
+ * label, the message and where it happened.
+ */
+export const describeError = (label: string, error: unknown) => {
+  "worklet";
+  const stack = (error as { stack?: unknown } | null)?.stack;
+  return `${label}: ${error}${typeof stack === "string" ? `\n${stack}` : ""}`;
+};
+
 export const reportError = (error: unknown) => {
   const text = logError(error);
   // the later ones are often only results of the first

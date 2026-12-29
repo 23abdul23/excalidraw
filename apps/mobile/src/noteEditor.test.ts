@@ -147,6 +147,29 @@ describe("NoteEditor", () => {
     );
   });
 
+  it("adds an element below another, kept in that order", async () => {
+    const shape = (x: number) =>
+      shapeToElement(
+        "rectangle",
+        { x, y: 0 },
+        { x: x + 50, y: 50 },
+        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+      );
+    const [a, b, middle] = [shape(0), shape(100), shape(200)];
+    await editor.add(a);
+    await editor.add(b);
+    await editor.add(middle, [], b.id);
+    const order = [a.id, middle.id, b.id];
+    expect(editor.getIds()).toEqual(order);
+    const indices = order.map((id) => editor.getElement(id)!.index!);
+    expect([...indices].sort()).toEqual(indices);
+    editor.undo();
+    expect(editor.getElement(middle.id)).toBeNull();
+    editor.redo();
+    await restart();
+    expect(editor.getIds()).toEqual(order);
+  });
+
   it("shows the same strokes after a restart, in the same order", async () => {
     write(300);
     write(100);

@@ -23,13 +23,14 @@ import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 import { PenView } from "../modules/pen";
 
-import { reportError } from "./errors";
+import { describeError, reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
 import { drawDraft, drawLineDraft } from "./render/drawDraft";
 import { lineStep, lineToElement } from "./lines";
 import { textToElement } from "./texts";
 import { sketchToShape } from "./autoshape";
+import { bucketFill, getFillColor } from "./bucketFill";
 import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { shapeToElement } from "./shapes";
@@ -172,9 +173,10 @@ export const Editor = ({
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
   const lineKind = useSharedValue<"line" | "arrow" | null>(null);
   const lineDraft = useSharedValue<LineDraft | null>(null);
-  const isText = useSharedValue(false);
-  /** where the pen came down with the text tool */
-  const textDown = useSharedValue<{ x: number; y: number } | null>(null);
+  /** a tool that acts where the pen or a finger taps */
+  const isTapTool = useSharedValue(false);
+  /** where the pen came down with a tap tool */
+  const tapDown = useSharedValue<{ x: number; y: number } | null>(null);
   /** where new text is being typed */
   const [typing, setTyping] = useState<{
     x: number;
@@ -464,6 +466,48 @@ export const Editor = ({
     setTyping(typingAt.current);
   });
 
+  /** a short message about what a tap did not do */
+  const [hint, setHint] = useState<string | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showHint = (message: string) => {
+    setHint(message);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHint(null), 3000);
+  };
+
+  const fillAt = (x: number, y: number) => {
+    const elements = getShownElements();
+    const result = bucketFill(
+      { x, y },
+      elements,
+      getElementAt(
+        elements,
+        { x, y },
+        {
+          zoom: position.value.scale,
+          isFinger: false,
+          selectedIds: selectedIds.current,
+        },
+      ),
+      getFillColor(tool.color),
+    );
+    if (!result) {
+      return;
+    }
+    if ("error" in result) {
+      showHint(result.error);
+    } else if ("restyle" in result) {
+      editor.transform([result.restyle])?.catch(reportError);
+    } else {
+      // (the tool stays on, as on the website)
+      editor.add(result.add, [], result.belowId).catch(reportError);
+    }
+  };
+
+  const onTap = useStable((x: number, y: number) =>
+    tool.kind === "fill" ? fillAt(x, y) : tapText(x, y),
+  );
+
   // (Android may close the app while it is away, and nothing else saves it)
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -484,7 +528,7 @@ export const Editor = ({
       finishLine();
       finishText();
     }
-    isText.value = newTool.kind === "text";
+    isTapTool.value = newTool.kind === "text" || newTool.kind === "fill";
     lineKind.value =
       newTool.kind === "line" || newTool.kind === "arrow" ? newTool.kind : null;
     keepRatio.value = newTool.keepRatio;
@@ -750,7 +794,7 @@ export const Editor = ({
           scheduleOnRN(onPosition, { x, y, scale, isMoving });
         }
       } catch (error) {
-        scheduleOnRN(reportError, `onViewChange: ${error}`);
+        scheduleOnRN(reportError, describeError("onViewChange", error));
       }
     },
     ["onViewChange"],
@@ -761,10 +805,10 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
-        if (isText.value && phase !== "longpress") {
-          const down = textDown.value;
+        if (isTapTool.value && phase !== "longpress") {
+          const down = tapDown.value;
           if (phase === "down") {
-            textDown.value = { x, y };
+            tapDown.value = { x, y };
           } else if (phase === "move") {
             return;
           } else if (
@@ -774,10 +818,12 @@ export const Editor = ({
               Math.hypot(x - down.x, y - down.y) * position.value.scale <
                 TAP_SLOP)
           ) {
-            scheduleOnRN(tapText, x, y);
+            // (where the pen came down: what was aimed at)
+            const at = phase === "tap" || !down ? { x, y } : down;
+            scheduleOnRN(onTap, at.x, at.y);
           }
           if (phase !== "down") {
-            textDown.value = null;
+            tapDown.value = null;
           }
           return;
         }
@@ -912,7 +958,7 @@ export const Editor = ({
           selectionDrag.value = null;
         }
       } catch (error) {
-        scheduleOnRN(reportError, `onPoint: ${error}`);
+        scheduleOnRN(reportError, describeError("onPoint", error));
       }
     },
     ["onPoint", "onPointMove"],
@@ -920,14 +966,23 @@ export const Editor = ({
 
   const picture = useDerivedValue(() =>
     createPicture((canvas) => {
+      // each on its own, so that the error says which, and the rest is drawn
       try {
         drawPage(canvas, layers.value, position.value, {
           height: size.height,
           page,
           colors,
         });
+      } catch (error) {
+        scheduleOnRN(reportError, describeError("drawPage", error));
+      }
+      try {
         drawDraft(canvas, shapeDraft.value);
         drawLineDraft(canvas, lineDraft.value, position.value.scale);
+      } catch (error) {
+        scheduleOnRN(reportError, describeError("drawDraft", error));
+      }
+      try {
         drawSelection(
           canvas,
           selectionBoxes.value,
@@ -936,7 +991,7 @@ export const Editor = ({
           selectionMove.value,
         );
       } catch (error) {
-        scheduleOnRN(reportError, `drawPage: ${error}`);
+        scheduleOnRN(reportError, describeError("drawSelection", error));
       }
     }),
   );
@@ -979,6 +1034,7 @@ export const Editor = ({
               tool.kind === "line" ||
               tool.kind === "arrow" ||
               tool.kind === "text" ||
+              tool.kind === "fill" ||
               isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"
@@ -1079,6 +1135,17 @@ export const Editor = ({
               {unknown === 1
                 ? "1 item can't be shown here. It stays in the note."
                 : `${unknown} items can't be shown here. They stay in the note.`}
+            </Text>
+          )}
+          {hint && (
+            <Text
+              style={[
+                styles.notice,
+                { color: ui.text, backgroundColor: ui.notice },
+              ]}
+              accessibilityLiveRegion="polite"
+            >
+              {hint}
             </Text>
           )}
           {warning && (
