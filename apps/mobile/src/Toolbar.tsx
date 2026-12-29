@@ -64,6 +64,8 @@ type Props = {
   onToggleTests: () => void;
   /** a photo to add, from Android's photo picker or the camera */
   onAddPicture: (source: PictureSource) => void;
+  /** a web page to embed, as a link card */
+  onAddEmbed: () => void;
   /** a shape's button dragged out onto the page */
   onDragShape: (
     kind: ShapeKind,
@@ -82,6 +84,7 @@ export const Toolbar = ({
   onToggleTests,
   onDragShape,
   onAddPicture,
+  onAddEmbed,
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
@@ -167,6 +170,7 @@ export const Toolbar = ({
         />
         <Button label="Photo" onPress={() => onAddPicture("photos")} />
         <Button label="Camera" onPress={() => onAddPicture("camera")} />
+        <Button label="Web embed" onPress={onAddEmbed} />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (
         <View style={styles.group}>

@@ -6,7 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState, StatusBar, StyleSheet, Text, View } from "react-native";
+import {
+  AppState,
+  Linking,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Animated, {
   useDerivedValue,
   useEvent,
@@ -44,6 +51,7 @@ import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
+import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
 import { pickPicture } from "./pickPicture";
 import {
   getAddedToFrame,
@@ -220,6 +228,8 @@ export const Editor = ({
     y: number;
     scale: number;
     frame?: ExcalidrawFrameLikeElement;
+    /** a web address for a new embed (T16) */
+    isLink?: boolean;
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -512,6 +522,17 @@ export const Editor = ({
       }
       return;
     }
+    if (at.isLink) {
+      const link = toEmbedLink(typed.current);
+      if (link) {
+        const embed = embedToElement(link, getViewCenter());
+        editor.add(embed).catch(reportError);
+        afterDrawing(embed.id);
+      } else if (typed.current.trim()) {
+        showHint("That isn't a web address");
+      }
+      return;
+    }
     const element = textToElement(typed.current, at, tool.color);
     if (element) {
       editor.add(element).catch(reportError);
@@ -531,6 +552,29 @@ export const Editor = ({
     typingAt.current = { x, y, scale: position.value.scale };
     setTyping(typingAt.current);
   });
+
+  /** the middle of what is shown, on the page */
+  const getViewCenter = () => {
+    const { x, y, scale } = position.value;
+    return {
+      x: (size.width / 2 - x) / scale,
+      y: (size.height / 2 - y) / scale,
+    };
+  };
+
+  /** T16: asks for the web address of a new embed */
+  const askForLink = () => {
+    finishText(true);
+    const center = getViewCenter();
+    typed.current = "";
+    typingAt.current = {
+      x: center.x - 150 / position.value.scale,
+      y: center.y,
+      scale: position.value.scale,
+      isLink: true,
+    };
+    setTyping(typingAt.current);
+  };
 
   /** T15: a tap on a frame's name opens it to rename */
   const renameFrame = (frame: ExcalidrawFrameLikeElement) => {
@@ -670,7 +714,8 @@ export const Editor = ({
     isSideButton: boolean,
   ) => {
     const slop = TAP_SLOP / position.value.scale;
-    if (Math.hypot(end.x - start.x, end.y - start.y) < slop) {
+    const isTap = Math.hypot(end.x - start.x, end.y - start.y) < slop;
+    if (isTap) {
       const frame = getShownElements()
         .filter(isFrameLikeElement)
         .filter((element) => isOnFrameTitle(element, start.x, start.y, slop))
@@ -680,14 +725,25 @@ export const Editor = ({
         return;
       }
     }
-    setSelection(
-      select(getShownElements(), start, end, {
-        zoom: position.value.scale,
-        isFinger,
-        selectedIds: selectedIds.current,
-        isAdding: tool.isAdding || isSideButton,
-      }),
-    );
+    const before = selectedIds.current;
+    const after = select(getShownElements(), start, end, {
+      zoom: position.value.scale,
+      isFinger,
+      selectedIds: before,
+      isAdding: tool.isAdding || isSideButton,
+    });
+    // T16: a tap on the embed already selected opens it in the browser
+    const tapped = [...after];
+    const embed =
+      isTap && before.size === 1 && tapped.length === 1 && before.has(tapped[0])
+        ? editor.getElement(tapped[0])
+        : null;
+    const link = embed && getOpenableLink(embed);
+    if (link) {
+      Linking.openURL(link).catch(reportError);
+      return;
+    }
+    setSelection(after);
   };
   const selectOnRN = useStable(onSelect);
   const addShape = useStable(
@@ -1207,6 +1263,7 @@ export const Editor = ({
           onToggleTests={() => setIsTesting(!isTesting)}
           onDragShape={dragShape}
           onAddPicture={addPicture}
+          onAddEmbed={askForLink}
         />
         <View
           ref={pageRef}
@@ -1275,6 +1332,7 @@ export const Editor = ({
               position={position}
               color={toShown(tool.color, theme)}
               name={typing.frame && getFrameLikeTitle(typing.frame)}
+              isLink={typing.isLink}
               onChangeText={(text) => (typed.current = text)}
               onDone={() => finishText(true)}
             />

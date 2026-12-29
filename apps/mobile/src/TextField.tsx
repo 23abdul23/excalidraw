@@ -18,6 +18,7 @@ export const TextField = ({
   onChangeText,
   onDone,
   name,
+  isLink = false,
 }: {
   /** in page coordinates, and the zoom it opened at */
   at: { x: number; y: number; scale: number };
@@ -27,6 +28,8 @@ export const TextField = ({
   onDone: () => void;
   /** a name to change, on one line, in place of new text */
   name?: string;
+  /** a web address to type, on one line */
+  isLink?: boolean;
 }) => {
   const style = useAnimatedStyle(() => {
     const { x, y, scale } = position.value;
@@ -41,10 +44,16 @@ export const TextField = ({
     <Animated.View style={[styles.field, style]}>
       <TextInput
         autoFocus
-        multiline={name === undefined}
+        multiline={name === undefined && !isLink}
         defaultValue={name}
         selectTextOnFocus
-        accessibilityLabel={name === undefined ? "Text" : "Name"}
+        accessibilityLabel={
+          isLink ? "Web address" : name === undefined ? "Text" : "Name"
+        }
+        placeholder={isLink ? "Web address" : undefined}
+        keyboardType={isLink ? "url" : "default"}
+        autoCapitalize={isLink ? "none" : "sentences"}
+        autoCorrect={!isLink}
         onChangeText={onChangeText}
         onBlur={onDone}
         style={[

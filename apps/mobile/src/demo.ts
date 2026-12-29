@@ -9,6 +9,7 @@ import {
   convertToExcalidrawElements,
   newArrowElement,
   newElement,
+  newEmbeddableElement,
   newImageElement,
   newStickyNoteElement,
   newLinearElement,
@@ -363,6 +364,20 @@ export const makeGallery = (): ExcalidrawElement[] => {
       backgroundColor: blue[1],
       fillStyle: "solid",
       frameId: frame.id,
+    }),
+  );
+  // a web embed, as the link card the app shows it as
+  elements.push(
+    newEmbeddableElement({
+      type: "embeddable",
+      x: 480,
+      y: 1790,
+      width: 320,
+      height: 140,
+      strokeColor: "transparent",
+      backgroundColor: "transparent",
+      roundness: { type: ROUNDNESS.ADAPTIVE_RADIUS },
+      link: "https://excalidraw.com",
     }),
   );
 

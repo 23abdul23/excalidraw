@@ -4,7 +4,9 @@ import {
   getArrowheadSize,
   getElementBounds,
   isArrowElement,
+  createPlaceholderEmbeddableLabel,
   isFrameLikeElement,
+  isIframeLikeElement,
   ShapeCache,
 } from "@excalidraw/element";
 import {
@@ -19,6 +21,7 @@ import type {
   ElementsMap,
   ExcalidrawFrameLikeElement,
   ExcalidrawFreeDrawElement,
+  ExcalidrawTextElement,
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 
@@ -65,6 +68,8 @@ const SHAPES = new Set([
   "image",
   "stickynote",
   "frame",
+  "embeddable",
+  "iframe",
 ]);
 
 export const canDraw = (element: NonDeletedExcalidrawElement) =>
@@ -221,6 +226,12 @@ export const drawElement = (
       if (drawable) {
         drawRough(canvas, drawable as Drawable);
       }
+    }
+    if (isIframeLikeElement(element)) {
+      // a card with the address, as the website shows an embed it doesn't run
+      const label = createPlaceholderEmbeddableLabel(element);
+      canvas.translate(label.x - element.x, label.y - element.y);
+      drawText(canvas, label as ExcalidrawTextElement, theme);
     }
   }
   canvas.restore();

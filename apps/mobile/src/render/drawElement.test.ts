@@ -99,7 +99,11 @@ describe("drawElement", () => {
       });
       const pixels = (await free.readPixels()) as Uint8Array;
       // (Liberation Sans is Android's sans-serif, which these tests lack)
-      if (!("fontFamily" in element && element.fontFamily === 9)) {
+      // (nor an embed's light card with its address in sans-serif: below)
+      if (
+        !("fontFamily" in element && element.fontFamily === 9) &&
+        element.type !== "embeddable"
+      ) {
         expect(countInk(pixels), element.type).toBeGreaterThan(50);
       }
       expect(
@@ -125,6 +129,23 @@ describe("drawElement", () => {
       ) > 0;
     expect(await isInked(frame.x + frame.width - 20)).toBe(true);
     expect(await isInked(frame.x + frame.width + 20)).toBe(false);
+  });
+
+  it("draws a web embed as the website's grey card", async () => {
+    const embed = gallery.find(({ type }) => type === "embeddable")!;
+    const { picture } = toPageItem(embed, elementsMap);
+    // (a small surface: the full-size ones use up canvaskit's memory)
+    const surface = Skia.Surface.MakeRaster(1, 1)!;
+    const canvas = surface.getCanvas();
+    canvas.drawColor(Skia.Color("white"));
+    canvas.translate(-(embed.x + 10), -(embed.y + embed.height / 2));
+    canvas.drawPicture(picture);
+    surface.flush();
+    const pixel = (await surface
+      .makeImageSnapshot()
+      .readPixels()) as Uint8Array;
+    // #d3d3d3, the engine's card for an embed that isn't run
+    expect([...pixel.slice(0, 3)]).toEqual([0xd3, 0xd3, 0xd3]);
   });
 
   it("turns an element about its centre", () => {

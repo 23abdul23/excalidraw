@@ -107,6 +107,7 @@ describe("demo scenes", () => {
         "image",
         "stickynote",
         "frame",
+        "embeddable",
       ]),
     );
   });
