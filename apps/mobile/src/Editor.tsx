@@ -107,6 +107,7 @@ import {
   strokeToElement,
 } from "./strokes";
 import { TestPanel } from "./TestPanel";
+import { FileSheet } from "./FileSheet";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { isShape, Toolbar } from "./Toolbar";
 import { ZoomBar } from "./ZoomBar";
@@ -156,6 +157,8 @@ import type { KeyPress } from "../modules/pen";
 import type { Settings, SettingsStore } from "./settings";
 import type { SnapTargets } from "./snapping";
 import type { MainMenuItem } from "./MainMenu";
+import type { FileNote } from "./FileSheet";
+import type { Document } from "../modules/files";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
 
@@ -188,14 +191,18 @@ export const Editor = ({
   startTool = "pen",
   settings: savedSettings,
   settingsStore,
+  onOpenFile,
 }: {
   note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile"> &
-    Partial<Pick<NoteSession, "appState" | "saveAppState">>;
+    Partial<Pick<NoteSession, "appState" | "saveAppState">> &
+    FileNote;
   startTool?: Tool["kind"];
   /** as stored; the defaults if not given */
   settings?: Settings;
   /** where changed settings are saved; none for a demo */
   settingsStore?: SettingsStore;
+  /** E01: a file to open as a new note */
+  onOpenFile?: (document: Document, canWrite: boolean) => void;
 }) => {
   // Kept while the note is open: drawing everything again would cost time.
   // shortcut: a change of the system's theme shows when a note opens next.
@@ -242,6 +249,7 @@ export const Editor = ({
   /** V02: what a move snaps to, from when it starts */
   const snapTargets = useSharedValue<SnapTargets | null>(null);
   const snapLines = useSharedValue<number[]>([]);
+  const [isFileOpen, setIsFileOpen] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageRef = useRef<ComponentRef<typeof View>>(null);
   // where the page view is in the window, for drags out of the toolbar
@@ -1130,6 +1138,15 @@ export const Editor = ({
 
   const mainMenuItems: MainMenuItem[] = [
     {
+      // E01-E04: open, save, export and share in a sheet
+      label: "File: open, save, export",
+      onPress: () => {
+        finishLine();
+        finishText();
+        setIsFileOpen(true);
+      },
+    },
+    {
       label: "Grid",
       isOn: settings.isGrid,
       onPress: () => changeSettings({ isGrid: !settings.isGrid }),
@@ -1825,6 +1842,15 @@ export const Editor = ({
                   ?.catch(reportError)
               }
               onClose={() => setIsStats(false)}
+            />
+          )}
+          {isFileOpen && (
+            <FileSheet
+              note={note}
+              getElements={() => editor.getStored()}
+              onOpen={(document, canWrite) => onOpenFile?.(document, canWrite)}
+              onMessage={showHint}
+              onClose={() => setIsFileOpen(false)}
             />
           )}
           {isTesting && (

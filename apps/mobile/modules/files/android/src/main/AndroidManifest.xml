@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- files for the share sheet and the clipboard, only while granted -->
+    <provider
+      android:name="app.aegisid.excalli.files.FilesProvider"
+      android:authorities="${applicationId}.excalli.files"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/excalli_files_paths" />
+    </provider>
+  </application>
+</manifest>

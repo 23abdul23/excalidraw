@@ -287,6 +287,36 @@ describe("files", () => {
     expect(file?.mimeType).toBe("image/jpeg");
     expect([...file!.bytes]).toEqual([4, 5, 6]);
   });
+
+  it("are stored with a note made from a file, with the file to save to", async () => {
+    const link = { uri: "content://docs/1", name: "Plan.excalidraw" };
+    const noteId = await notes.createNote(
+      "Plan",
+      PAGE,
+      [makeElement("s1")],
+      [["f4", { mimeType: "image/png", bytes: new Uint8Array([8]) }]],
+      link,
+    );
+    await restart();
+    const note = await notes.openNote(noteId);
+    expect(note).toMatchObject({ id: noteId, title: "Plan", fileLink: link });
+    expect([...(await note.getFile("f4"))!.bytes]).toEqual([8]);
+    expect(note.elements.map(({ id }) => id)).toEqual(["s1"]);
+  });
+
+  it("remember the file a note was last saved to, for that note only", async () => {
+    const first = await notes.createNote("", PAGE);
+    const second = await notes.createNote("", PAGE);
+    const note = await notes.openNote(first);
+    expect(note.fileLink).toBeNull();
+    await note.setFileLink({ uri: "content://a", name: "a.excalidraw" });
+    await note.setFileLink({ uri: "content://b", name: "b.excalidraw" });
+    expect((await notes.openNote(first)).fileLink).toEqual({
+      uri: "content://b",
+      name: "b.excalidraw",
+    });
+    expect((await notes.openNote(second)).fileLink).toBeNull();
+  });
 });
 
 describe("notes that aren't there", () => {

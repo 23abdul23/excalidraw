@@ -121,8 +121,8 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 ### Files and library
 
-- [ ] E01 Open an `.excalidraw` file: "Open with" and the system file picker; always a new note
-- [ ] E02 Save an `.excalidraw` file, and save back to the opened file: system "create document", keeping the permission to save back
+- [x] E01 Open an `.excalidraw` file: "Open with" and the system file picker; always a new note. "File" in the toolbar, then "Open a file" (Android's file picker, any type, as many apps call `.excalidraw` files binary), or "Open with" / a share to the app from another app (`.excalidraw`, JSON or binary files). The file becomes a new note named after it, with its images, in one transaction: an open file never changes a note that is there. Its elements are kept exactly as in the file (types the app doesn't know too); something that isn't an Excalidraw file gives a message. Not yet: a list of notes to go back to the earlier one (the app opens the note changed last), PNG or SVG files with a scene inside
+- [x] E02 Save an `.excalidraw` file, and save back to the opened file: system "create document", keeping the permission to save back. "Save as file" (Android's "create document") writes the website's format (`serializeAsJSON` mirrored: elements as stored, unknown types too, deleted ones left out, images as data URLs, the website's default export settings); "Save to <name>" then writes that file again, and a file opened with the picker can be saved back the same way. The app keeps Android's lasting permission and the file per note (also after a restart); if the file is gone or only readable, a message says to use "Save as file". A file opened with "Open with" can only be read, so it needs "Save as file" first. The note itself is still saved in the app at every pen lift; files are written only on request
 - [ ] E03 Export and copy PNG and SVG (background, dark, scale, embed scene, only selected): drawn by Skia off screen
 - [ ] E04 Share sheet: send PNG, SVG or `.excalidraw` to other apps
 - [ ] E05 Images by paste or drag and drop from another app: split screen drag and drop

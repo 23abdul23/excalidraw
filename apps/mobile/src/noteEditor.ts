@@ -140,6 +140,11 @@ export class NoteEditor {
     return shown;
   }
 
+  /** E02: as they are saved, unknown types included, bottom to top */
+  getStored(): readonly OrderedExcalidrawElement[] {
+    return [...this.elements.values()].filter(({ isDeleted }) => !isDeleted);
+  }
+
   /** for the engine's functions that look up other elements */
   getElementsMap() {
     return this.elements as unknown as ElementsMap;

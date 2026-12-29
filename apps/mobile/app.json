@@ -7,7 +7,31 @@
     "platforms": ["android"],
     "android": {
       "package": "app.aegisid.excalli.trial",
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            { "scheme": "content" },
+            { "scheme": "file" },
+            { "mimeType": "application/vnd.excalidraw+json" },
+            { "mimeType": "application/vnd.excalidrawlib+json" },
+            { "mimeType": "application/json" },
+            { "mimeType": "application/octet-stream" }
+          ]
+        },
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [
+            { "mimeType": "application/vnd.excalidraw+json" },
+            { "mimeType": "application/vnd.excalidrawlib+json" },
+            { "mimeType": "application/json" },
+            { "mimeType": "application/octet-stream" }
+          ]
+        }
+      ]
     },
     "plugins": [
       [

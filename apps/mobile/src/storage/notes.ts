@@ -24,6 +24,12 @@ export type StoredElement = { readonly [key: string]: unknown };
 
 export type StoredFile = { mimeType: string; bytes: Uint8Array };
 
+/** a document of another app that a note can be saved back to */
+export type FileLink = { uri: string; name: string };
+
+const SAVE_FILE =
+  "INSERT OR IGNORE INTO files (id, mimeType, createdAt, bytes) VALUES (?, ?, ?, ?)";
+
 /** where the page is in the drawing; it has no height, as it grows */
 export type NotePage = { x: number; y: number; width: number };
 
@@ -77,6 +83,12 @@ const SCHEMA = `
   -- the app's preferences on this device, as JSON values
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL
+  ) STRICT;
+
+  -- E02: the file a note was opened from or saved to, to save back to it
+  CREATE TABLE IF NOT EXISTS noteFiles (
+    noteId TEXT PRIMARY KEY REFERENCES notes(id),
+    uri TEXT NOT NULL, name TEXT NOT NULL
   ) STRICT;
 `;
 
@@ -214,11 +226,17 @@ export const openNotes = async (db: Database) => {
         ),
       ),
 
-    /** A new note, empty or with the elements of a file. Resolves to its id. */
+    /**
+     * A new note, empty or with the elements of a file, its images (stored
+     * as `saveFile` does) and the file to save back to. Resolves to its id.
+     */
     createNote: async (
       title: string,
       page: NotePage,
       elements: readonly StoredElement[] = [],
+      files: readonly [string, StoredFile][] = [],
+      fileLink: FileLink | null = null,
+      appState: NoteAppState = {},
     ) => {
       const id = randomId();
       const rows = toRows(prepareElements(elements));
@@ -226,10 +244,26 @@ export const openNotes = async (db: Database) => {
         db.withTransactionAsync(async () => {
           const now = Date.now();
           await db.runAsync(
-            "INSERT INTO notes (id, title, createdAt, updatedAt, page) VALUES (?, ?, ?, ?, ?)",
-            [id, title, now, now, JSON.stringify(page)],
+            "INSERT INTO notes (id, title, createdAt, updatedAt, page, appState) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+              id,
+              title,
+              now,
+              now,
+              JSON.stringify(page),
+              JSON.stringify(appState),
+            ],
           );
+          for (const [fileId, { mimeType, bytes }] of files) {
+            await db.runAsync(SAVE_FILE, [fileId, mimeType, now, bytes]);
+          }
           await db.runAsync(SAVE_ELEMENTS, [id, rows]);
+          if (fileLink) {
+            await db.runAsync(
+              "INSERT INTO noteFiles (noteId, uri, name) VALUES (?, ?, ?)",
+              [id, fileLink.uri, fileLink.name],
+            );
+          }
         }),
       );
       return id;
@@ -256,8 +290,15 @@ export const openNotes = async (db: Database) => {
         const elements: OrderedExcalidrawElement[] = rows.map(({ data }) =>
           JSON.parse(data),
         );
+        const [fileLink = null] = await db.getAllAsync<FileLink>(
+          "SELECT uri, name FROM noteFiles WHERE noteId = ?",
+          [id],
+        );
         return {
+          id,
           title: note.title,
+          /** E02: the file to save back to, or null */
+          fileLink,
           page: JSON.parse(note.page) as NotePage,
           elements: orderByFractionalIndex(
             elements,
@@ -294,9 +335,16 @@ export const openNotes = async (db: Database) => {
            */
           saveFile: (fileId: string, { mimeType, bytes }: StoredFile) =>
             enqueue(() =>
+              db.runAsync(SAVE_FILE, [fileId, mimeType, Date.now(), bytes]),
+            ).then(() => undefined),
+
+          /** E02: remembers the file that the note was saved to */
+          setFileLink: ({ uri, name }: FileLink) =>
+            enqueue(() =>
               db.runAsync(
-                "INSERT OR IGNORE INTO files (id, mimeType, createdAt, bytes) VALUES (?, ?, ?, ?)",
-                [fileId, mimeType, Date.now(), bytes],
+                `INSERT INTO noteFiles (noteId, uri, name) VALUES (?, ?, ?)
+                ON CONFLICT DO UPDATE SET uri = excluded.uri, name = excluded.name`,
+                [id, uri, name],
               ),
             ).then(() => undefined),
 
