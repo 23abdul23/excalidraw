@@ -69,7 +69,9 @@ import { textToElement } from "./texts";
 import { sketchToShape } from "./autoshape";
 import { bucketFill, getFillColor } from "./bucketFill";
 import { TextField } from "./TextField";
-import { arrowToElement } from "./arrows";
+import { arrowToElement, getBindDistance, getBindTargets } from "./arrows";
+import { drawBindTarget, getBindTargetAt } from "./render/drawBindTarget";
+import type { BindTarget } from "./render/drawBindTarget";
 import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
@@ -392,6 +394,9 @@ export const Editor = ({
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
   const lineKind = useSharedValue<"line" | "arrow" | null>(null);
   const lineDraft = useSharedValue<LineDraft | null>(null);
+  /** R01: the shapes a new arrow can bind to, and its end's target */
+  const bindTargets = useSharedValue<BindTarget[]>([]);
+  const bindTarget = useSharedValue<BindTarget | null>(null);
   /** T09: the laser trail, and when it was last drawn; never saved */
   const isLaser = useSharedValue(false);
   const laserTrail = useSharedValue<number[]>([]);
@@ -751,6 +756,7 @@ export const Editor = ({
             getShownElements(),
             position.value.scale,
             tool.isDoubleArrow,
+            !tool.isUnbound,
           )
         : {
             arrow: lineToElement(end, tool.color, tool.background),
@@ -1189,6 +1195,11 @@ export const Editor = ({
     laserTrail.value = [];
     lineKind.value =
       newTool.kind === "line" || newTool.kind === "arrow" ? newTool.kind : null;
+    bindTargets.value =
+      newTool.kind === "arrow" && !newTool.isUnbound
+        ? getBindTargets(getShownElements())
+        : [];
+    bindTarget.value = null;
     keepRatio.value = newTool.keepRatio;
     isBox.value = newTool.isBox;
     fromCenter.value = newTool.fromCenter;
@@ -2243,6 +2254,16 @@ export const Editor = ({
               linear === "line",
             );
             lineDraft.value = draft;
+            const tip = draft?.pen;
+            bindTarget.value =
+              linear === "arrow" && tip && !draft.isDone
+                ? getBindTargetAt(
+                    bindTargets.value,
+                    tip[0],
+                    tip[1],
+                    getBindDistance(position.value.scale),
+                  )
+                : null;
             const isOpen = !!draft?.isMulti && !draft.isDone;
             if (isOpen !== (!!old?.isMulti && !old.isDone)) {
               scheduleOnRN(setIsLineOpen, isOpen);
@@ -2418,6 +2439,7 @@ export const Editor = ({
       }
       try {
         drawDraft(canvas, shapeDraft.value);
+        drawBindTarget(canvas, bindTarget.value, position.value.scale);
         drawLineDraft(canvas, lineDraft.value, position.value.scale);
         drawLaser(
           canvas,

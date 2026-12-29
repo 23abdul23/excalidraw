@@ -61,6 +61,8 @@ export type Tool = Pen & {
   fingerDraws: boolean;
   /** R04: the arrow tool draws arrowheads at both ends */
   isDoubleArrow?: boolean;
+  /** R01: new arrows don't bind to shapes */
+  isUnbound?: boolean;
   /** a shape, line or arrow tool stays on after drawing; else Select takes
    * over with what was drawn selected */
   keepsTool: boolean;
@@ -253,6 +255,13 @@ export const Toolbar = ({
           label="Keep tool"
           isSelected={tool.keepsTool}
           onPress={() => onToolChange({ ...tool, keepsTool: !tool.keepsTool })}
+        />
+      )}
+      {tool.kind === "arrow" && (
+        <Button
+          label="Bind to shapes"
+          isSelected={!tool.isUnbound}
+          onPress={() => onToolChange({ ...tool, isUnbound: !tool.isUnbound })}
         />
       )}
       <View style={styles.group} accessibilityRole="radiogroup">

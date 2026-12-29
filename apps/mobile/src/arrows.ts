@@ -1,6 +1,7 @@
 import { getSizeFromPoints, ROUNDNESS } from "@excalidraw/common";
 import {
   bindOrUnbindBindingElement,
+  isBindableElement,
   newArrowElement,
   Scene,
 } from "@excalidraw/element";
@@ -15,6 +16,41 @@ import type { LocalPoint } from "@excalidraw/math";
 import type { Zoom } from "@excalidraw/common";
 
 import type { LineEnd } from "./lines";
+import type { BindTarget } from "./render/drawBindTarget";
+
+/**
+ * R01: how near a shape (page units) an arrow's end binds to it: 24 dp on
+ * the screen, for a pen or a finger, within the engine's range (15 to 30;
+ * the website's is 15 at 100% zoom).
+ */
+export const getBindDistance = (zoom: number) =>
+  Math.min(Math.max(24 / zoom, 15), 30);
+
+/** the zoom with which the engine binds within `getBindDistance` (its
+ * `maxBindingDistance_simple` is 15 / (zoom * 1.5) below 100%) */
+const toBindingZoom = (zoom: number) => 10 / getBindDistance(zoom);
+
+/** R01: the shapes arrows can bind to, for the highlight while drawing */
+export const getBindTargets = (
+  elements: readonly NonDeletedExcalidrawElement[],
+): BindTarget[] =>
+  elements.flatMap((element) =>
+    isBindableElement(element)
+      ? [
+          {
+            kind:
+              element.type === "ellipse" || element.type === "diamond"
+                ? element.type
+                : "rectangle",
+            x: element.x,
+            y: element.y,
+            width: element.width,
+            height: element.height,
+            angle: element.angle,
+          },
+        ]
+      : [],
+  );
 
 /**
  * A new arrow through these points (page units), in the website's default
@@ -29,6 +65,8 @@ export const arrowToElement = (
   zoom: number,
   /** R04: an arrowhead at the start too */
   isDoubleArrow = false,
+  /** R01: off, the ends stay free (the website's Ctrl while drawing) */
+  isBinding = true,
 ) => {
   const [x, y] = points;
   const local: LocalPoint[] = [];
@@ -58,13 +96,15 @@ export const arrowToElement = (
     isBindingEnabled: true,
     isMidpointSnappingEnabled: true,
     selectedLinearElement: null,
-    zoom: { value: zoom } as Zoom,
+    zoom: { value: toBindingZoom(zoom) } as Zoom,
   };
   // as the website does: the start when the pen comes down, the end at the lift
-  for (const [i, isFirst] of [
-    [0, true],
-    [local.length - 1, false],
-  ] as const) {
+  for (const [i, isFirst] of isBinding
+    ? ([
+        [0, true],
+        [local.length - 1, false],
+      ] as const)
+    : []) {
     bindOrUnbindBindingElement(
       arrow,
       new Map([[i, { point: arrow.points[i], isDragging: false }]]),
