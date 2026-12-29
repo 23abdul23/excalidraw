@@ -14,7 +14,7 @@ type Elements = readonly NonDeletedExcalidrawElement[];
  * and gives the copies it changed: also the arrows bound to them and their
  * labels, which the engine moves along.
  */
-const change = (
+export const change = (
   elements: Elements,
   selectedIds: ReadonlySet<string>,
   run: (

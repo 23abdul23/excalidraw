@@ -30,6 +30,7 @@ export const SelectionBar = ({
   onColor,
   getStyle,
   onStyle,
+  onArrange,
 }: {
   boxes: SharedValue<SelectionBox[]>;
   position: SharedValue<PagePosition>;
@@ -45,6 +46,8 @@ export const SelectionBar = ({
   onColor: (key: ColorKey, color: string) => void;
   getStyle: ComponentProps<typeof StyleButton>["getValue"];
   onStyle: ComponentProps<typeof StyleButton>["onChange"];
+  /** opens the arrange commands */
+  onArrange: () => void;
 }) => {
   const ui = useUI();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -90,6 +93,7 @@ export const SelectionBar = ({
           ),
       )}
       <StyleButton getValue={getStyle} onChange={onStyle} />
+      <Button label="Arrange" onPress={onArrange} />
       <Button label="Delete" onPress={onDelete} />
     </Animated.View>
   );

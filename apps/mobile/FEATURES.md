@@ -87,9 +87,9 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 ### Arrange
 
-- [ ] O01 Layers (backward, to back, forward, to front): buttons in the selection bar
-- [ ] O02 Align: shown when 2 or more are selected
-- [ ] O03 Distribute: shown when 3 or more are selected
+- [x] O01 Layers (backward, to back, forward, to front): buttons in the selection bar. "Arrange" in the selection bar opens a sheet at the bottom with "To back", "Backward", "Forward", "To front" (48 dp each; the sheet stays open to press again). The engine's own `moveOneLeft`/`moveAllLeft`/... give new indices (labels and frames' contents go along); each press is one undo step, saved; the app keeps its elements in index order
+- [x] O02 Align: shown when 2 or more are selected. In the Arrange sheet: left, centre, right, top, middle, bottom, by the engine's `alignElements` (a group counts as one; one selected group alone aligns what is in it; never for frames, as on the website); bound arrows follow, and what leaves a frame leaves it
+- [x] O03 Distribute: shown when 3 or more are selected. In the Arrange sheet: "Across" and "Down", by the engine's `distributeElements`, same rules as align
 - [ ] O04 Group, ungroup, edit inside a group: buttons; double tap enters the group
 - [ ] O05 Lock, unlock, unlock all: long press a locked element shows "Unlock"
 - [ ] O06 Flip: buttons

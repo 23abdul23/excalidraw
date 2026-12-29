@@ -319,9 +319,20 @@ export class NoteEditor {
   }
 
   private change(changed: OrderedExcalidrawElement[]) {
+    let isReordered = false;
     for (const element of changed) {
+      const old = this.elements.get(element.id);
+      isReordered ||= !!old && old.index !== element.index;
       this.elements.set(element.id, element);
       this.unsaved.set(element.id, element);
+    }
+    // O01: the order of the map is the order of the indices
+    if (isReordered) {
+      const ordered = [...this.elements.values()].sort((a, b) =>
+        a.index < b.index ? -1 : a.index > b.index ? 1 : 0,
+      );
+      this.elements = new Map(ordered.map((each) => [each.id, each]));
+      this.top = ordered[ordered.length - 1];
     }
     // a warning stays until the write has worked
     if (this.status === "saved") {

@@ -13,6 +13,7 @@ import { openTestDatabase } from "./storage/testDatabase";
 import { shapeToElement } from "./shapes";
 import { arrowToElement } from "./arrows";
 import { strokeToElement } from "./strokes";
+import { reorder } from "./arrange";
 
 import type { SaveStatus } from "./noteEditor";
 import type { Notes, StoredElement } from "./storage/notes";
@@ -168,6 +169,29 @@ describe("NoteEditor", () => {
     editor.redo();
     await restart();
     expect(editor.getIds()).toEqual(order);
+  });
+
+  it("reorders by index changes, and undoes that (O01)", async () => {
+    const shape = (x: number) =>
+      shapeToElement(
+        "rectangle",
+        { x, y: 0 },
+        { x: x + 50, y: 50 },
+        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+      );
+    const [a, b, c] = [shape(0), shape(100), shape(200)];
+    await editor.add(a);
+    await editor.add(b);
+    await editor.add(c);
+    const shown = () =>
+      editor.getIds().flatMap((id) => editor.getElement(id) ?? []);
+    await editor.transform(reorder(shown(), new Set([c.id]), "toBack"));
+    expect(editor.getIds()).toEqual([c.id, a.id, b.id]);
+    editor.undo();
+    expect(editor.getIds()).toEqual([a.id, b.id, c.id]);
+    editor.redo();
+    await restart();
+    expect(editor.getIds()).toEqual([c.id, a.id, b.id]);
   });
 
   it("shows the same strokes after a restart, in the same order", async () => {

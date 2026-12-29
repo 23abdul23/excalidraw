@@ -93,6 +93,7 @@ import {
 import { setPenDown } from "./penActivity";
 import { SelectionBar } from "./SelectionBar";
 import { ContextMenu } from "./ContextMenu";
+import { ArrangeSheet } from "./ArrangeSheet";
 import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
@@ -271,6 +272,7 @@ export const Editor = ({
   const [hasSelection, setHasSelection] = useState(false);
   /** where the long-press menu is open, in page coordinates */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [isArranging, setIsArranging] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
@@ -478,6 +480,9 @@ export const Editor = ({
     });
     selectedIds.current = new Set(elements.map(({ id }) => id));
     setHasSelection(elements.length > 0);
+    if (!elements.length) {
+      setIsArranging(false);
+    }
     // (the selection bar shows the properties of what is selected)
     refresh();
     selectionBoxes.value = elements.map((element) =>
@@ -1443,6 +1448,7 @@ export const Editor = ({
               move={selectionMove}
               view={size}
               onDelete={deleteSelected}
+              onArrange={() => setIsArranging(true)}
               hasPressure={getPressure(getSelected())}
               onPressure={(hasPressure) =>
                 editor
@@ -1471,6 +1477,17 @@ export const Editor = ({
                   )
                   ?.catch(reportError)
               }
+            />
+          )}
+          {isArranging && hasSelection && (
+            <ArrangeSheet
+              elements={getShownElements()}
+              selectedIds={selectedIds.current}
+              editingGroupId={null}
+              onTransform={(changed) =>
+                editor.transform(changed)?.catch(reportError)
+              }
+              onClose={() => setIsArranging(false)}
             />
           )}
           {menuAt && (
