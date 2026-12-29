@@ -38,7 +38,10 @@ import type {
   OrderedExcalidrawElement,
 } from "@excalidraw/element/types";
 
-import type { ExcalidrawFrameLikeElement } from "@excalidraw/element/types";
+import type {
+  ExcalidrawFrameLikeElement,
+  ExcalidrawTextElement,
+} from "@excalidraw/element/types";
 
 import {
   addKeyListener,
@@ -46,6 +49,8 @@ import {
   PenView,
   setClipboardText,
 } from "../modules/pen";
+
+import { Files } from "../modules/files";
 
 import { describeError, reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
@@ -148,7 +153,6 @@ import { FileSheet } from "./FileSheet";
 import { getPastedPicture, sortDropped } from "./droppedFiles";
 import { LibrarySheet } from "./LibrarySheet";
 import { placeItem } from "./library";
-import { Files } from "../modules/files";
 import { getExportScene } from "./exportActions";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { isShape, Toolbar } from "./Toolbar";
@@ -167,6 +171,7 @@ import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
 import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { colorPins, toPins } from "./pins";
+import { editText, getEditBox, getTextToEdit } from "./editText";
 import { getColorAt, setEyedropper, useEyedropper } from "./eyedropper";
 import { EyedropperBar } from "./EyedropperBar";
 import { drawLoupe } from "./render/drawLoupe";
@@ -392,6 +397,10 @@ export const Editor = ({
     frame?: ExcalidrawFrameLikeElement;
     /** a web address for a new embed (T16) */
     isLink?: boolean;
+    /** X01: how wide the text being changed wraps */
+    width?: number;
+    /** X01: the text being changed, hidden meanwhile */
+    text?: ExcalidrawTextElement;
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -764,6 +773,21 @@ export const Editor = ({
       }
       return;
     }
+    if (at.text) {
+      const { id } = at.text;
+      const changed = typed.current.trim()
+        ? editText(getShownElements(), id, typed.current)
+        : null;
+      if (!changed) {
+        // (emptied: gone, as on the website)
+        editor.delete([id])?.catch(reportError);
+      } else if (changed.length) {
+        editor.transform(changed)?.catch(reportError);
+      } else {
+        update([id]);
+      }
+      return;
+    }
     if (at.isLink) {
       const link = toEmbedLink(typed.current);
       if (link) {
@@ -784,10 +808,37 @@ export const Editor = ({
     }
   });
 
-  /** A tap with the text tool: ends the text being typed, or starts one. */
+  /** X01: opens a text, or a label, to change it where it is */
+  const startEditText = (text: ExcalidrawTextElement) => {
+    finishText(true);
+    setSelection([]);
+    // (the field shows it meanwhile)
+    const old = shown.current.get(text.id);
+    shown.current.delete(text.id);
+    if (old) {
+      cache.remove([old.item]);
+    }
+    const box = getEditBox(text, editor.getElementsMap());
+    typed.current = text.originalText;
+    typingAt.current = { ...box, scale: position.value.scale, text };
+    setTyping(typingAt.current);
+  };
+
+  /** A tap with the text tool: ends the text being typed, changes the text
+   * tapped, or starts one. */
   const tapText = useStable((x: number, y: number) => {
     if (typingAt.current) {
       finishText(true);
+      return;
+    }
+    const hit = getElementAt(
+      getShownElements(),
+      { x, y },
+      { zoom: position.value.scale, isFinger: false },
+    );
+    const text = hit && getTextToEdit(hit, editor.getElementsMap());
+    if (text) {
+      startEditText(text);
       return;
     }
     typed.current = "";
@@ -1144,11 +1195,16 @@ export const Editor = ({
         last?.id === id &&
         Date.now() - last.time < DOUBLE_TAP_TIME
       ) {
+        const text = getTextToEdit(element, editor.getElementsMap());
         if (group) {
           editingGroupId.current = group;
         } else if (getCroppable([element])) {
           // O10: a double tap on an image crops it
           startCrop(id);
+          return;
+        } else if (text) {
+          // X01: a double tap on a text or a labelled shape edits the text
+          startEditText(text);
           return;
         }
       }
@@ -2411,9 +2467,18 @@ export const Editor = ({
             <TextField
               at={typing}
               position={position}
-              color={toShown(tool.color, theme)}
+              color={toShown(typing.text?.strokeColor ?? tool.color, theme)}
               name={typing.frame && getFrameLikeTitle(typing.frame)}
               isLink={typing.isLink}
+              edit={
+                typing.text && {
+                  text: typing.text.originalText,
+                  fontSize: typing.text.fontSize,
+                  lineHeight: typing.text.lineHeight,
+                  textAlign: typing.text.textAlign,
+                  width: typing.width,
+                }
+              }
               onChangeText={(text) => (typed.current = text)}
               onDone={() => finishText(true)}
             />

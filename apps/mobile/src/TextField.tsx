@@ -19,6 +19,7 @@ export const TextField = ({
   onDone,
   name,
   isLink = false,
+  edit,
 }: {
   /** in page coordinates, and the zoom it opened at */
   at: { x: number; y: number; scale: number };
@@ -30,13 +31,24 @@ export const TextField = ({
   name?: string;
   /** a web address to type, on one line */
   isLink?: boolean;
+  /** X01: a text to change, in its size and alignment; `at` is then its top
+   * left, and `width` (page units) how wide it wraps */
+  edit?: {
+    text: string;
+    fontSize: number;
+    lineHeight: number;
+    textAlign: string;
+    width?: number;
+  };
 }) => {
   const style = useAnimatedStyle(() => {
     const { x, y, scale } = position.value;
     return {
       transform: [
         { translateX: x + at.x * scale },
-        { translateY: y + (at.y - TEXT_LINE_HEIGHT / 2) * scale },
+        {
+          translateY: y + (edit ? at.y : at.y - TEXT_LINE_HEIGHT / 2) * scale,
+        },
       ],
     };
   });
@@ -45,8 +57,8 @@ export const TextField = ({
       <TextInput
         autoFocus
         multiline={name === undefined && !isLink}
-        defaultValue={name}
-        selectTextOnFocus
+        defaultValue={edit?.text ?? name}
+        selectTextOnFocus={!edit}
         accessibilityLabel={
           isLink ? "Web address" : name === undefined ? "Text" : "Name"
         }
@@ -58,11 +70,19 @@ export const TextField = ({
         onBlur={onDone}
         style={[
           styles.input,
-          {
-            color,
-            fontSize: 20 * at.scale,
-            lineHeight: TEXT_LINE_HEIGHT * at.scale,
-          },
+          edit
+            ? {
+                color,
+                fontSize: edit.fontSize * at.scale,
+                lineHeight: edit.fontSize * edit.lineHeight * at.scale,
+                textAlign: edit.textAlign as "left" | "center" | "right",
+                width: edit.width && edit.width * at.scale,
+              }
+            : {
+                color,
+                fontSize: 20 * at.scale,
+                lineHeight: TEXT_LINE_HEIGHT * at.scale,
+              },
         ]}
       />
     </Animated.View>

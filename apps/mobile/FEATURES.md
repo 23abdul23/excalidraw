@@ -64,7 +64,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 ### Text
 
-- [ ] X01 Edit text: double tap with the pen or a finger opens a native text field placed and scaled like the element
+- [x] X01 Edit text: double tap with the pen or a finger opens a native text field placed and scaled like the element. In Select, a double tap on a text, or on a shape or arrow with a label, opens it (a tap with the text tool on one does too): the field is at the text's corner, in its size, line height, alignment and colour, as wide as it wraps (a label: its shape's text area), and the drawn text is hidden meanwhile. Done, it wraps and is sized again with the engine's redrawTextBoundingBox (its shape, or sticky note, grows to fit), as one undo step; emptied, it is deleted, as on the website. Shortcuts: Android's font while typing (as for new text), and the field isn't rotated with a rotated text
 - [ ] X02 Font family: list with previews in a bottom sheet
 - [ ] X04 Font size, bigger and smaller: segmented control and +/- buttons
 - [ ] X05 Text align and vertical align: segmented controls
