@@ -83,7 +83,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [ ] R05 Edit the points of a line or arrow: double tap to start; tap a midpoint to add; long press a point to delete; 24 dp targets
 - [ ] R06 Move an elbow arrow's segment: drag its midpoint
 - [x] R04 Double-sided arrow tool: its own button. "Double arrow" in the toolbar, next to "Arrow", draws the same arrow with an arrowhead at the start too (`Tool.isDoubleArrow`, which `arrowToElement` takes). Shortcut: the command palette lists only "Arrow"
-- [ ] R07 Flowchart: four "+" knobs around a selected shape; tap adds a linked shape in that direction, drag places it
+- [x] R07 Flowchart: four "+" knobs around a selected shape; tap adds a linked shape in that direction, drag places it. A selected rectangle, diamond, ellipse or sticky note (not locked) shows four "+" knobs, 84 dp out from its sides (beyond the rotation handle). A pen tap on one adds a copy of the shape in that direction, linked by a bound arrow, by the engine's flowchart (`addNewNodes`, the website's Ctrl + arrow keys), and selects it; dragging a knob shows the new shape's box under the pen (UI thread) and puts it there, the arrow following. One undo step. Shortcuts: knobs are for the pen (a finger scrolls as before); several taps don't stack a cluster as the website's held Ctrl does; the knobs ignore the shape's turn
 
 ### Arrange
 

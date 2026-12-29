@@ -133,7 +133,9 @@ import {
   toPieSlice,
 } from "./pieSlice";
 import { drawArcHandles, getArcHandleAt } from "./render/drawArcHandles";
-
+import { addFlowNode, getFlowNode, toFlowBox } from "./flowchart";
+import { drawFlowKnobs, getFlowKnobAt } from "./render/drawFlowKnobs";
+import type { FlowBox, FlowDirection, FlowDrag } from "./render/drawFlowKnobs";
 import {
   canWrapInFrame,
   getFrameContents,
@@ -438,6 +440,10 @@ export const Editor = ({
   /** O11: the selected wedge's side knobs, and the one being dragged */
   const arcHandles = useSharedValue<ArcHandles | null>(null);
   const arcDrag = useSharedValue<ArcDrag | null>(null);
+  /** R07: the selected flowchart shape's box for its "+" knobs, and the knob
+   * being dragged */
+  const flowBox = useSharedValue<FlowBox | null>(null);
+  const flowDrag = useSharedValue<FlowDrag | null>(null);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   /** O04: the group whose elements are selected one by one */
   const editingGroupId = useRef<string | null>(null);
@@ -706,6 +712,8 @@ export const Editor = ({
     refresh();
     const ellipse = getSelectedEllipse(elements);
     arcHandles.value = ellipse && getArcHandles(ellipse);
+    const flowNode = getFlowNode(elements);
+    flowBox.value = flowNode && toFlowBox(flowNode);
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
@@ -1755,6 +1763,27 @@ export const Editor = ({
   };
 
   /** O11: a wedge's side dragged to a point */
+  /** R07: a linked shape added in that direction, or where it was dragged */
+  const finishFlow = useStable(
+    (direction: FlowDirection, isMoved: boolean, x: number, y: number) => {
+      const node = getFlowNode(getSelected());
+      if (!node) {
+        return;
+      }
+      const { added, changed, nodeId } = addFlowNode(
+        getShownElements(),
+        node,
+        direction,
+        position.value.scale,
+        isMoved ? { x, y } : undefined,
+      );
+      editor
+        .addAll(added, changed, true)
+        .then(() => setSelection([nodeId]))
+        .catch(reportError);
+    },
+  );
+
   const finishArc = useStable((side: ArcDrag["side"], x: number, y: number) => {
     const ellipse = getSelectedEllipse(getSelected());
     if (ellipse && isSlice(ellipse)) {
@@ -2324,6 +2353,35 @@ export const Editor = ({
           }
           return;
         }
+        // R07: a "+" knob tapped, or dragged to where the new shape goes
+        const flow = flowDrag.value;
+        const direction =
+          phase === "down" && !isFinger
+            ? getFlowKnobAt(flowBox.value, x, y, position.value.scale)
+            : null;
+        if (direction) {
+          flowDrag.value = { direction, x, y, isMoved: false };
+          return;
+        }
+        if (flow && phase !== "tap" && phase !== "longpress") {
+          if (phase === "move") {
+            flowDrag.value = {
+              ...flow,
+              x,
+              y,
+              isMoved:
+                flow.isMoved ||
+                Math.hypot(x - flow.x, y - flow.y) >
+                  TAP_SLOP / position.value.scale,
+            };
+          } else {
+            flowDrag.value = null;
+            if (phase === "up") {
+              scheduleOnRN(finishFlow, flow.direction, flow.isMoved, x, y);
+            }
+          }
+          return;
+        }
         const drag = selectionDrag.value;
         const move = selectionMove.value;
         const { scale } = position.value;
@@ -2466,6 +2524,12 @@ export const Editor = ({
           selectionMove.value,
         );
         drawSnapLines(canvas, snapLines.value, position.value.scale);
+        drawFlowKnobs(
+          canvas,
+          selectionMove.value ? null : flowBox.value,
+          flowDrag.value,
+          position.value.scale,
+        );
         drawArcHandles(
           canvas,
           selectionMove.value ? null : arcHandles.value,
