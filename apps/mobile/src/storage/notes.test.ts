@@ -518,3 +518,22 @@ describe("a killed process", () => {
     }
   }, 60_000);
 });
+
+describe("library", () => {
+  it("keeps the items in their order, replaced all at once", async () => {
+    expect(await notes.getLibrary()).toEqual([]);
+    const items = [
+      {
+        id: "a",
+        status: "unpublished",
+        elements: [{ id: "x", type: "future" }],
+      },
+      { id: "b", elements: [] },
+    ];
+    await notes.saveLibrary(items);
+    await restart();
+    expect(await notes.getLibrary()).toEqual(items);
+    await notes.saveLibrary([items[1]]);
+    expect(await notes.getLibrary()).toEqual([items[1]]);
+  });
+});

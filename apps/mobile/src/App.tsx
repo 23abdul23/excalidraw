@@ -14,6 +14,7 @@ import { getNotes } from "./storage/getNotes";
 import { openLastNote } from "./storage/lastNote";
 import { loadSettings } from "./settings";
 import { openScene, readDocument } from "./fileActions";
+import { importLibrary, toAddedMessage } from "./library";
 import { Files } from "../modules/files";
 
 import type { Document } from "../modules/files";
@@ -78,11 +79,12 @@ export const App = () => {
         setMessage(opened.error);
         return false;
       }
-      if (opened.kind !== "scene") {
-        setMessage("Libraries can't be opened yet");
+      const notes = await getNotes();
+      if (opened.kind === "library") {
+        // B02: into the library; the note stays open
+        setMessage(toAddedMessage(await importLibrary(notes, opened.data)));
         return false;
       }
-      const notes = await getNotes();
       const session = await openScene(
         notes,
         opened,
@@ -158,6 +160,7 @@ export const App = () => {
               note={opened.note}
               settings={opened.settings}
               settingsStore={opened.notes}
+              libraryStore={opened.notes}
               onOpenFile={openFile}
             />
           )

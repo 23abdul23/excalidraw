@@ -24,6 +24,14 @@ export type StoredElement = { readonly [key: string]: unknown };
 
 export type StoredFile = { mimeType: string; bytes: Uint8Array };
 
+/** B01: a library item as the website stores it (`LibraryItem`), with
+ * whatever else it has */
+export type LibraryItem = {
+  readonly id: string;
+  readonly elements: readonly StoredElement[];
+  readonly [key: string]: unknown;
+};
+
 /** a document of another app that a note can be saved back to */
 export type FileLink = { uri: string; name: string };
 
@@ -83,6 +91,12 @@ const SCHEMA = `
   -- the app's preferences on this device, as JSON values
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL
+  ) STRICT;
+
+  -- B01: the personal library, in its order; each item as the website's
+  -- LibraryItem JSON, kept as it is
+  CREATE TABLE IF NOT EXISTS library (
+    position INTEGER PRIMARY KEY, item TEXT NOT NULL
   ) STRICT;
 
   -- E02: the file a note was opened from or saved to, to save back to it
@@ -390,6 +404,28 @@ export const openNotes = async (db: Database) => {
 
     restoreFromBin: (id: string) =>
       enqueue(() => changeNote(id, "deletedAt = NULL")),
+
+    /** B01: the library items of this device, in their order */
+    getLibrary: () =>
+      enqueue(() =>
+        db.getAllAsync<{ item: string }>(
+          "SELECT item FROM library ORDER BY position",
+          [],
+        ),
+      ).then((rows) => rows.map(({ item }) => JSON.parse(item) as LibraryItem)),
+
+    /** B01: replaces the library with these items, all or none */
+    saveLibrary: (items: readonly LibraryItem[]) =>
+      enqueue(() =>
+        db.withTransactionAsync(async () => {
+          await db.runAsync("DELETE FROM library", []);
+          await db.runAsync(
+            `INSERT INTO library (position, item)
+            SELECT key, value FROM json_each(?)`,
+            [JSON.stringify(items.map((item) => JSON.stringify(item)))],
+          );
+        }),
+      ),
 
     /** the preferences of this device, by key */
     getSettings: () =>

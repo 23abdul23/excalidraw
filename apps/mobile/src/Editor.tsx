@@ -28,11 +28,15 @@ import { scheduleOnRN } from "react-native-worklets";
 import { COLOR_PALETTE, THEME } from "@excalidraw/common";
 import {
   getFrameLikeTitle,
+  isBoundToContainer,
   isFrameLikeElement,
   newElementWith,
 } from "@excalidraw/element";
 
-import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  NonDeletedExcalidrawElement,
+  OrderedExcalidrawElement,
+} from "@excalidraw/element/types";
 
 import type { ExcalidrawFrameLikeElement } from "@excalidraw/element/types";
 
@@ -142,6 +146,8 @@ import {
 import { TestPanel } from "./TestPanel";
 import { FileSheet } from "./FileSheet";
 import { getPastedPicture, sortDropped } from "./droppedFiles";
+import { LibrarySheet } from "./LibrarySheet";
+import { placeItem } from "./library";
 import { Files } from "../modules/files";
 import { getExportScene } from "./exportActions";
 import { getUI, ThemeContext, toShown } from "./theme";
@@ -214,6 +220,8 @@ import type { Document, DroppedItem } from "../modules/files";
 import type { PictureData } from "./droppedFiles";
 import type { Command } from "./CommandPalette";
 import type { SystemDesignComponent } from "./systemDesign";
+import type { LibraryStore } from "./library";
+import type { LibraryItem } from "./storage/notes";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
 
@@ -247,6 +255,7 @@ export const Editor = ({
   settings: savedSettings,
   settingsStore,
   onOpenFile,
+  libraryStore,
 }: {
   note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile"> &
     Partial<Pick<NoteSession, "appState" | "saveAppState">> &
@@ -258,6 +267,8 @@ export const Editor = ({
   settingsStore?: SettingsStore;
   /** E01: a file to open as a new note */
   onOpenFile?: (document: Document, canWrite: boolean) => void;
+  /** B01: where the library is kept; none for a demo */
+  libraryStore?: LibraryStore;
 }) => {
   // Kept while the note is open: drawing everything again would cost time.
   // shortcut: a change of the system's theme shows when a note opens next.
@@ -331,6 +342,7 @@ export const Editor = ({
   /** SD06: how many were placed in a row at the middle of this view */
   const repeats = useRef({ view: "", count: 0 });
   const [isFileOpen, setIsFileOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageRef = useRef<ComponentRef<typeof View>>(null);
   // where the page view is in the window, for drags out of the toolbar
@@ -872,6 +884,29 @@ export const Editor = ({
     return element;
   };
 
+  /** B01: a library item in the middle of the view, selected */
+  const placeLibraryItem = (item: LibraryItem) => {
+    const placed = placeItem(
+      item,
+      getViewCenter(),
+      // (above the deleted ones too, which undo can bring back)
+      [...editor.getElementsMap().values()].at(-1) as
+        | OrderedExcalidrawElement
+        | undefined,
+    );
+    if (!placed.length) {
+      showHint("This item can't be shown here");
+      return;
+    }
+    editor.addAll(placed).catch(reportError);
+    changeTool({ ...tool, kind: "select" });
+    setSelection(
+      placed
+        .filter((element) => !isBoundToContainer(element))
+        .map(({ id }) => id),
+    );
+  };
+
   /** E05: a picture copied in another app */
   const pastePicture = async () => {
     try {
@@ -890,6 +925,9 @@ export const Editor = ({
   const onDrop = useStable(
     async ({ x, y, items }: { x: number; y: number; items: DroppedItem[] }) => {
       try {
+        if (isViewMode) {
+          return;
+        }
         const { pictures, files, unreadable } = await sortDropped(items);
         const { x: left, y: top, scale } = position.value;
         const at = {
@@ -1644,6 +1682,9 @@ export const Editor = ({
     },
     // E05: copied in another app (O08's "Paste here" pastes elements)
     { label: "Paste a picture", onPress: pastePicture },
+    ...(libraryStore
+      ? [{ label: "Library", onPress: () => setIsLibraryOpen(true) }]
+      : []),
     {
       label: "System design mode",
       isOn: settings.isSystemDesign,
@@ -1743,7 +1784,10 @@ export const Editor = ({
       { label: hasSelection ? "Fit selection" : "Fit all", onPress: fit },
       ...mainMenuItems.filter(
         ({ label }) =>
-          !isViewMode || !["Clear canvas", "View mode"].includes(label),
+          !isViewMode ||
+          !["Clear canvas", "View mode", "Paste a picture", "Library"].includes(
+            label,
+          ),
       ),
       ...(isViewMode
         ? [{ label: "Exit view mode", onPress: () => setIsViewMode(false) }]
@@ -2573,6 +2617,20 @@ export const Editor = ({
                   ?.catch(reportError)
               }
               onClose={() => setIsStats(false)}
+            />
+          )}
+          {isLibraryOpen && libraryStore && (
+            <LibrarySheet
+              store={libraryStore}
+              images={images.current}
+              getSelection={() =>
+                selectedIds.current.size
+                  ? getExportScene(editor, selectedIds.current).stored
+                  : []
+              }
+              onPlace={placeLibraryItem}
+              onMessage={showHint}
+              onClose={() => setIsLibraryOpen(false)}
             />
           )}
           {isFileOpen && (
