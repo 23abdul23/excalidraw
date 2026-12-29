@@ -2,12 +2,36 @@ package app.aegisid.excalli.pen
 
 import android.graphics.Color
 import android.os.Debug
+import android.view.KeyEvent
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class PenModule : Module() {
+  private fun forwardKeys() {
+    val window = appContext.currentActivity?.window ?: return
+    val callback = window.callback
+    if (callback != null && callback !is KeyForwarder) {
+      window.callback = KeyForwarder(callback) { event ->
+        sendEvent(
+          "onKey",
+          mapOf(
+            "code" to KeyEvent.keyCodeToString(event.keyCode),
+            "ctrl" to event.isCtrlPressed,
+            "shift" to event.isShiftPressed,
+            "alt" to event.isAltPressed
+          )
+        )
+      }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("Pen")
+
+    // V12: keys of a hardware keyboard, as "KEYCODE_Z" with the modifiers
+    Events("onKey")
+    OnCreate { forwardKeys() }
+    OnActivityEntersForeground { forwardKeys() }
 
     // memory of the whole app in MB, graphics included (runs off the main thread)
     AsyncFunction("memory") {

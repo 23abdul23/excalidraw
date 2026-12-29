@@ -88,3 +88,19 @@ export const PenView = requireNativeView<
 /** memory of the app in MB */
 export const getMemory = (): Promise<{ total: number; graphics: number }> =>
   requireNativeModule("Pen").memory();
+
+/** V12: a key pressed on a hardware keyboard */
+export type KeyPress = {
+  /** Android's name, as "KEYCODE_Z" */
+  code: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+};
+
+/** Calls `onKey` for each key pressed on a hardware keyboard; never for the
+ * soft keyboard. Text fields still get the keys. */
+export const addKeyListener = (onKey: (key: KeyPress) => void) =>
+  requireNativeModule("Pen").addListener("onKey", onKey) as {
+    remove: () => void;
+  };

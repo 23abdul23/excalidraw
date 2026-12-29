@@ -116,8 +116,8 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] V13 Welcome hints on an empty note: "Write with the pen, move with two fingers". Shown in the middle of an empty page (never over a drawing, nor when the note only holds elements the app can't show), with the undo/redo taps, the long press and the Menu; it lets the pen through and goes once something is drawn. Hidden in zen mode and while typing
 - [ ] V14 Languages: follows the Android language; reuses the website's translations
 - [ ] L05 Command palette: search button listing all commands
-- [ ] V11 Help: a "Gestures" sheet instead of the shortcut list
-- [ ] V12 Keyboard shortcuts with a hardware keyboard: Android key events
+- [x] V11 Help: a "Gestures" sheet instead of the shortcut list. "Gestures and keys" in the Menu (or ? on a keyboard): a sheet listing what the pen, its eraser end and side button, one, two and three fingers, a held finger, a palm and a drag out of the toolbar do, then the keyboard's keys
+- [x] V12 Keyboard shortcuts with a hardware keyboard: Android key events. The pen module hears the hardware keyboard's keys (it wraps the window's key dispatch and passes every key on, so text fields still get them; PenView and the ink are untouched) and the app does the website's shortcuts: tool letters and numbers, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Delete or Backspace, Escape, Ctrl+A, Ctrl+plus/minus/0, Shift+1, Ctrl+', Alt+S, Alt+Z, Alt+R, Alt+/ and ?. Nothing while a text field is being typed in; view mode only lets the view keys through. Not built: the website's rarer keys (copy styles, layers, align... come with their items)
 
 ### Files and library
 

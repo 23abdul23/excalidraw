@@ -36,7 +36,7 @@ import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 import type { ExcalidrawFrameLikeElement } from "@excalidraw/element/types";
 
-import { PenView } from "../modules/pen";
+import { addKeyListener, PenView } from "../modules/pen";
 
 import { describeError, reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
@@ -127,6 +127,8 @@ import { CanvasColors, getPaperColor } from "./CanvasColors";
 import { StatsPanel } from "./StatsPanel";
 import { getStats, setStat } from "./stats";
 import { getToolHint } from "./toolHints";
+import { HelpSheet } from "./HelpSheet";
+import { getKeyCommand, KEYS_HELP } from "./keys";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -149,6 +151,7 @@ import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
+import type { KeyPress } from "../modules/pen";
 import type { Settings, SettingsStore } from "./settings";
 import type { SnapTargets } from "./snapping";
 import type { MainMenuItem } from "./MainMenu";
@@ -231,6 +234,8 @@ export const Editor = ({
   const [isViewMode, setIsViewMode] = useState(false);
   /** V07: the stats panel is open */
   const [isStats, setIsStats] = useState(false);
+  /** V11: the gestures and keys */
+  const [isHelp, setIsHelp] = useState(false);
   /** V01: what is drawn or moved snaps to it; 0 without the grid */
   const gridSize = useSharedValue(0);
   /** V02: what a move snaps to, from when it starts */
@@ -769,6 +774,56 @@ export const Editor = ({
     tool.kind === "fill" ? fillAt(x, y) : tapText(x, y),
   );
 
+  // V12: a hardware keyboard's shortcuts (never while typing)
+  const onKey = useStable((key: KeyPress) => {
+    const found = getKeyCommand(key);
+    if (!found || typingAt.current) {
+      return;
+    }
+    if ("tool" in found) {
+      if (!isViewMode) {
+        changeTool({ ...tool, kind: found.tool });
+      }
+      return;
+    }
+    const edits: Record<string, () => void> = {
+      undo: () => editor.undo(),
+      redo: () => editor.redo(),
+      delete: deleteSelected,
+      selectAll: () =>
+        setSelection(
+          getShownElements()
+            .filter(isSelectable)
+            .map(({ id }) => id),
+        ),
+      deselect: () => setSelection([]),
+    };
+    const views: Record<string, () => void> = {
+      zoomIn: () => zoom(1),
+      zoomOut: () => zoom(-1),
+      zoomReset: () => showPosition(zoomAround(position.value, size, 1)),
+      fit,
+      zen: () => setIsZen(!isZen),
+      viewMode: () =>
+        isViewMode
+          ? setIsViewMode(false)
+          : mainMenuItems.find(({ label }) => label === "View mode")?.onPress(),
+      grid: () => changeSettings({ isGrid: !settings.isGrid }),
+      snapping: () => changeSettings({ isSnapping: !settings.isSnapping }),
+      stats: () => setIsStats(!isStats),
+      help: () => setIsHelp(!isHelp),
+    };
+    if (found.command in views) {
+      views[found.command]();
+    } else if (!isViewMode) {
+      edits[found.command]();
+    }
+  });
+  useEffect(() => {
+    const subscription = addKeyListener(onKey);
+    return () => subscription.remove();
+  }, [onKey]);
+
   // (Android may close the app while it is away, and nothing else saves it)
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -1071,6 +1126,7 @@ export const Editor = ({
       onPress: () => changeSettings({ hasToolHints: !settings.hasToolHints }),
     },
     { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
+    { label: "Gestures and keys", onPress: () => setIsHelp(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     {
       label: "Clear canvas",
@@ -1705,6 +1761,9 @@ export const Editor = ({
               items={menuItems}
               onClose={() => setMenuAt(null)}
             />
+          )}
+          {isHelp && (
+            <HelpSheet keys={KEYS_HELP} onClose={() => setIsHelp(false)} />
           )}
           {isMenuOpen && (
             <MainMenu
