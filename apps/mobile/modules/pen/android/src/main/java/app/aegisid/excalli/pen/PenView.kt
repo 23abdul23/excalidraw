@@ -619,6 +619,18 @@ class PenView(context: Context, appContext: AppContext) :
       )
     )
 
+  /** Moves the page to a position in dp, as for zoom buttons; within the limits. */
+  fun show(x: Float, y: Float, newScale: Float) = post {
+    if (penDown || isPointing) return@post
+    stopFling()
+    cancelFingerLongPress()
+    // fingers on the page stop moving it until they lift
+    ignoredTouches += touches
+    touches.clear()
+    setMoving(false)
+    moveTo(x * density, y * density, newScale * density)
+  }
+
   // --- test panel ------------------------------------------------------------
 
   fun stats(): Map<String, Any> = mapOf<String, Any>(

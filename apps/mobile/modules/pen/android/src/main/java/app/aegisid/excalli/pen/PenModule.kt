@@ -34,6 +34,7 @@ class PenModule : Module() {
       Prop("pageWidth") { view: PenView, value: Float -> view.pageWidth = value }
       Prop("pageHeight") { view: PenView, value: Float -> view.pageHeight = value }
 
+      AsyncFunction("show") { view: PenView, x: Float, y: Float, scale: Float -> view.show(x, y, scale) }
       AsyncFunction("release") { view: PenView, id: Int -> view.release(id) }
       AsyncFunction("stats") { view: PenView -> view.stats() }
       AsyncFunction("resetStats") { view: PenView -> view.resetStats() }

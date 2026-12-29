@@ -43,6 +43,8 @@ export type PenStats = {
 export type PenViewRef = {
   /** To be called once a stroke is drawn, so that the pen's copy goes away. */
   release(strokeId: number): Promise<void>;
+  /** Moves the page to this position (in dp), within its limits. */
+  show(x: number, y: number, scale: number): Promise<void>;
   stats(): Promise<PenStats>;
   resetStats(): Promise<void>;
 };

@@ -46,6 +46,7 @@ import {
   drawPage,
   LIGHT_PAGE,
   MAX_BANDS,
+  PAGE_WIDTH,
   PageCache,
 } from "./pageCache";
 import { setPenDown } from "./penActivity";
@@ -61,6 +62,15 @@ import {
 import { TestPanel } from "./TestPanel";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { Toolbar } from "./Toolbar";
+import { ZoomBar } from "./ZoomBar";
+import { Button } from "./Button";
+import {
+  fitBounds,
+  isAnyVisible,
+  MAX_SCALE,
+  stepScale,
+  zoomAround,
+} from "./zoom";
 import { moveSelected, transformSelected } from "./transform";
 
 import type {
@@ -154,9 +164,14 @@ export const Editor = ({
     () =>
       new PageCache((newLayers) => (layers.value = newLayers), colors.paper),
   );
-  const [onPosition] = useState(
-    () => (newPosition: PagePosition) => cache.setPosition(newPosition),
-  );
+  const onPosition = useStable((newPosition: PagePosition) => {
+    cache.setPosition(newPosition);
+    if (!newPosition.isMoving) {
+      checkContent();
+    }
+  });
+  /** whether some content is on the screen, or there is none */
+  const [isContentVisible, setIsContentVisible] = useState(true);
 
   /** what is on the page, and the version of the element it shows */
   const shown = useRef(
@@ -261,6 +276,49 @@ export const Editor = ({
     if (added.length) {
       show(added);
     }
+    checkContent();
+  };
+
+  const checkContent = () =>
+    setIsContentVisible(
+      shown.current.size === 0 ||
+        !size.width ||
+        isAnyVisible(
+          [...shown.current.values()].map(({ item }) => item.bounds),
+          position.value,
+          size,
+        ),
+    );
+
+  const showPosition = ({ x, y, scale }: Omit<PagePosition, "isMoving">) =>
+    penRef.current?.show(x, y, scale).catch(reportError);
+
+  const zoom = (direction: 1 | -1) =>
+    showPosition(
+      zoomAround(
+        position.value,
+        size,
+        stepScale(position.value.scale, direction, minScale),
+      ),
+    );
+
+  /** Shows the selection, or everything; the old page if there is nothing. */
+  const fit = () => {
+    const ids = selectedIds.current;
+    const bounds = [...shown.current]
+      .filter(([id]) => !ids.size || ids.has(id))
+      .map(([, { item }]) => item.bounds);
+    showPosition(
+      bounds.length
+        ? fitBounds(
+            bounds.reduce(getUnion),
+            size,
+            minScale,
+            // (never larger than 100% for everything)
+            ids.size ? MAX_SCALE : 1,
+          )
+        : { x: Math.max((size.width - PAGE_WIDTH) / 2, 0), y: 0, scale: 1 },
+    );
   };
 
   /** bottom to top */
@@ -668,6 +726,18 @@ export const Editor = ({
               fingers === 2 ? editor.undo() : editor.redo()
             }
           />
+          <ZoomBar
+            position={position}
+            hasSelection={hasSelection}
+            onZoom={zoom}
+            onReset={() => showPosition(zoomAround(position.value, size, 1))}
+            onFit={fit}
+          />
+          {!isContentVisible && (
+            <View style={styles.backToContent}>
+              <Button label="Scroll back to content" onPress={fit} />
+            </View>
+          )}
           {hasSelection && (
             <SelectionBar
               boxes={selectionBoxes}
@@ -737,6 +807,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   // (the ink of the pen must not go over the bar)
   page: { flex: 1, overflow: "hidden" },
+  backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
   notice: {
     position: "absolute",
     top: 8,
