@@ -142,6 +142,7 @@ export const Editor = ({
     fromCenter: false,
     isBox: false,
     fingerDraws: false,
+    keepsTool: true,
   });
   const [isTesting, setIsTesting] = useState(false);
   const [hasPressure, setHasPressure] = useState(false);
@@ -379,31 +380,42 @@ export const Editor = ({
       }),
   );
 
-  const addLine = useStable((end: LineEnd) => {
-    if (tool.kind === "arrow") {
-      const { arrow, changed } = arrowToElement(
-        end,
-        tool.color,
-        getShownElements(),
-        position.value.scale,
-      );
-      editor.add(arrow, changed).catch(reportError);
-    } else {
-      editor.add(lineToElement(end, tool.color)).catch(reportError);
+  /** Without "Keep tool", selects what was drawn, in Select (the website's
+   * default). */
+  const afterDrawing = (id: string) => {
+    if (!tool.keepsTool) {
+      changeTool({ ...tool, kind: "select" });
+      setSelection([id]);
     }
+  };
+
+  const addLine = useStable((end: LineEnd, isByPen = true) => {
+    const { arrow: element, changed } =
+      tool.kind === "arrow"
+        ? arrowToElement(
+            end,
+            tool.color,
+            getShownElements(),
+            position.value.scale,
+          )
+        : { arrow: lineToElement(end, tool.color), changed: [] };
+    editor.add(element, changed).catch(reportError);
     // drawn by now
     if (lineDraft.value?.isDone) {
       lineDraft.value = null;
     }
+    if (isByPen) {
+      afterDrawing(element.id);
+    }
   });
 
   /** Makes the line of several points being drawn, if it has 2 or more. */
-  const finishLine = useStable(() => {
+  const finishLine = useStable((isByPen = false) => {
     const draft = lineDraft.value;
     lineDraft.value = null;
     setIsLineOpen(false);
     if (draft && !draft.isDone && draft.points.length >= 4) {
-      addLine({ points: draft.points, isClosed: false });
+      addLine({ points: draft.points, isClosed: false }, isByPen);
     }
   });
 
@@ -455,25 +467,23 @@ export const Editor = ({
   const selectOnRN = useStable(onSelect);
   const addShape = useStable(
     (kind: ShapeKind, x0: number, y0: number, x: number, y: number) => {
-      editor
-        .add(
-          shapeToElement(
-            kind,
-            { x: x0, y: y0 },
-            { x, y },
-            {
-              keepRatio: tool.keepRatio,
-              fromCenter: tool.fromCenter,
-              color: tool.color,
-              tapSlop: TAP_SLOP / position.value.scale,
-            },
-          ),
-        )
-        .catch(reportError);
+      const shape = shapeToElement(
+        kind,
+        { x: x0, y: y0 },
+        { x, y },
+        {
+          keepRatio: tool.keepRatio,
+          fromCenter: tool.fromCenter,
+          color: tool.color,
+          tapSlop: TAP_SLOP / position.value.scale,
+        },
+      );
+      editor.add(shape).catch(reportError);
       // drawn by now
       if (shapeDraft.value?.isDone) {
         shapeDraft.value = null;
       }
+      afterDrawing(shape.id);
     },
   );
   const lassoOnRN = useStable((loop: number[], isSideButton: boolean) =>
@@ -915,7 +925,7 @@ export const Editor = ({
           )}
           {isLineOpen && (
             <View style={styles.done}>
-              <Button label="Done" onPress={finishLine} />
+              <Button label="Done" onPress={() => finishLine(true)} />
             </View>
           )}
           {hasSelection && (

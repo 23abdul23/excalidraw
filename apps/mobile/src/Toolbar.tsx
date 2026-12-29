@@ -30,6 +30,9 @@ export type Tool = Pen & {
   isBox: boolean;
   /** one finger writes like the pen (palms may then write too) */
   fingerDraws: boolean;
+  /** a shape, line or arrow tool stays on after drawing; else Select takes
+   * over with what was drawn selected */
+  keepsTool: boolean;
 };
 
 type Props = {
@@ -136,6 +139,15 @@ export const Toolbar = ({
             }
           />
         </View>
+      )}
+      {(isShape(tool.kind) ||
+        tool.kind === "line" ||
+        tool.kind === "arrow") && (
+        <Button
+          label="Keep tool"
+          isSelected={tool.keepsTool}
+          onPress={() => onToolChange({ ...tool, keepsTool: !tool.keepsTool })}
+        />
       )}
       <View style={styles.group} accessibilityRole="radiogroup">
         {PEN_COLORS.map(({ name, color }) => (
