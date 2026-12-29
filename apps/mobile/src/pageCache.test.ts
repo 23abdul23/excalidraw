@@ -37,7 +37,12 @@ vi.mock("react-native-skia", async () => {
 
 const { Skia } = await import("react-native-skia");
 
-const VIEW = { width: 600, height: 400, pageHeight: 20000 };
+const VIEW = {
+  width: 600,
+  height: 400,
+  page: { left: -600, top: -400, right: 1600, bottom: 20000 },
+  content: { left: 0, top: 0, right: 1000, bottom: 19000 },
+};
 
 const makeStroke = (
   points: [x: number, y: number][],
@@ -85,11 +90,11 @@ const readPixels = (
 };
 
 /** the screen as the app shows it */
-const render = (position: PagePosition) =>
+const render = (position: PagePosition, shown = layers) =>
   readPixels((canvas) =>
     drawPage(
       canvas,
-      layers.map(({ image, bounds }) => ({
+      shown.map(({ image, bounds }) => ({
         image: (image as unknown as SkSurface).makeImageSnapshot() as SkImage,
         bounds,
       })),
@@ -219,6 +224,41 @@ describe("PageCache", () => {
     expect(
       await getDifference(render(position), renderDirectly([wave], position)),
     ).toBe(0);
+  });
+
+  it("shows content left of and above 0, once the content has grown", async () => {
+    cache.add([wave]);
+    goTo({ x: 0, y: 0, scale: 1 });
+    const beyond = makeStroke([
+      [-300, -200],
+      [-200, -120],
+      [-100, -60],
+    ]);
+    cache.add([beyond]);
+    cache.setView({
+      ...VIEW,
+      content: { left: -500, top: -256, right: 1000, bottom: 19000 },
+    });
+    // the bands already drawn now cover the wider content
+    const getBands = () =>
+      layers.filter(({ bounds }) => bounds.bottom - bounds.top === 256);
+    const bands = getBands();
+    expect(bands.length).toBeGreaterThan(0);
+    expect(bands.every(({ bounds }) => bounds.left === -500)).toBe(true);
+    const position = goTo({ x: 400, y: 300, scale: 1 });
+    expect(
+      await getDifference(
+        render(position),
+        renderDirectly([wave, beyond], position),
+      ),
+    ).toBe(0);
+    // the bands alone, blurred, show it too
+    expect(
+      await getDifference(
+        readPixels((canvas) => canvas.drawColor(Skia.Color("white"))),
+        render(position, getBands()),
+      ),
+    ).toBeGreaterThan(100);
   });
 
   it("allocates a fixed number of surfaces, wherever the page goes", async () => {

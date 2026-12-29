@@ -1,7 +1,7 @@
 import { PixelRatio } from "react-native";
 import { ClipOp, FilterMode, MipmapMode, Skia } from "react-native-skia";
 
-import { getBandsBetween, getBandsToCache } from "./bands";
+import { getBandsBetween, getBandsToCache, HOME } from "./bands";
 
 import type { PagePosition } from "../modules/pen";
 import type { Bounds } from "./bands";
@@ -12,7 +12,8 @@ import type {
   SkSurface,
 } from "react-native-skia";
 
-export const PAGE_WIDTH = 1000;
+/** the width that a band holds at full sharpness; wider content is blurred */
+export const PAGE_WIDTH = HOME.right - HOME.left;
 
 /** colours of the page and of what is around it */
 export type PageColors = { paper: string; margin: string };
@@ -29,10 +30,21 @@ export const BAND_HEIGHT = BAND_PIXELS / DENSITY;
  * ever allocated for the page: about 100 MB (at 2 pixels per dp) and 66 MB (on
  * a 2800x1980 screen).
  */
-const MAX_BANDS = 24;
+export const MAX_BANDS = 24;
 
 /** how much of the detail is above and below the screen, in screen heights */
 const DETAIL_MARGIN = 0.25;
+
+/**
+ * The view in dp; where one can scroll (`page`), and what the bands cover
+ * (`content`), in page coordinates
+ */
+export type PageView = {
+  width: number;
+  height: number;
+  page: Bounds;
+  content: Bounds;
+};
 
 /** an element, ready to be drawn */
 export type PageItem = {
@@ -54,9 +66,12 @@ const drawStrokes = (
   paper: string | null,
 ) => {
   const canvas = surface.getCanvas();
-  const scale = surface.width() / (bounds.right - bounds.left);
   canvas.save();
-  canvas.scale(scale, scale);
+  // (bands of content wider than PAGE_WIDTH have fewer pixels across)
+  canvas.scale(
+    surface.width() / (bounds.right - bounds.left),
+    surface.height() / (bounds.bottom - bounds.top),
+  );
   canvas.translate(-bounds.left, -bounds.top);
   if (paper) {
     canvas.drawColor(Skia.Color(paper));
@@ -95,7 +110,12 @@ export class PageCache {
   /** drawn while the other one is on the screen */
   private spareDetailSurface: SkSurface | null = null;
 
-  private view = { width: 0, height: 0, pageHeight: 0 };
+  private view: PageView = {
+    width: 0,
+    height: 0,
+    page: HOME,
+    content: HOME,
+  };
   private position: PagePosition | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -105,8 +125,22 @@ export class PageCache {
     private paper = LIGHT_PAGE.paper,
   ) {}
 
-  setView(view: { width: number; height: number; pageHeight: number }) {
+  setView(view: PageView) {
+    const { content } = this.view;
     this.view = view;
+    if (
+      view.content.left !== content.left ||
+      view.content.right !== content.right
+    ) {
+      // every band now holds another part of the page
+      const { left, right } = view.content;
+      for (const [band, layer] of this.bands) {
+        const moved = { ...layer, bounds: { ...layer.bounds, left, right } };
+        drawStrokes(moved, this.getStrokesOf(band), this.paper);
+        this.bands.set(band, moved);
+      }
+      this.publish();
+    }
     this.update();
   }
 
@@ -228,7 +262,8 @@ export class PageCache {
       top,
       top + view.height / position.scale,
       BAND_HEIGHT,
-      Math.ceil(view.pageHeight / BAND_HEIGHT),
+      Math.floor(view.page.top / BAND_HEIGHT),
+      Math.floor(view.page.bottom / BAND_HEIGHT),
       MAX_BANDS,
     );
     const drawNext = () => {
@@ -264,9 +299,9 @@ export class PageCache {
       surface,
       image: surface.asImage(),
       bounds: {
-        left: 0,
+        left: this.view.content.left,
         top: band * BAND_HEIGHT,
-        right: PAGE_WIDTH,
+        right: this.view.content.right,
         bottom: (band + 1) * BAND_HEIGHT,
       },
     };
@@ -276,7 +311,8 @@ export class PageCache {
   }
 
   private updateDetail({ x, y, scale }: PagePosition) {
-    if (scale === 1) {
+    const { content } = this.view;
+    if (scale === 1 && content.right - content.left === PAGE_WIDTH) {
       if (this.detail) {
         this.spareDetailSurface = this.detail.surface;
         this.detail = null;
@@ -316,13 +352,14 @@ export const drawPage = (
   canvas: SkCanvas,
   layers: readonly Layer[],
   { x, y, scale }: PagePosition,
-  view: { height: number; pageHeight: number; colors: PageColors },
+  view: { height: number; page: Bounds; colors: PageColors },
 ) => {
   "worklet";
   canvas.drawColor(Skia.Color(view.colors.margin));
   canvas.translate(x, y);
   canvas.scale(scale, scale);
-  const page = Skia.XYWHRect(0, 0, PAGE_WIDTH, view.pageHeight);
+  const { left, top: pageTop, right, bottom: pageBottom } = view.page;
+  const page = Skia.XYWHRect(left, pageTop, right - left, pageBottom - pageTop);
   canvas.clipRect(page, ClipOp.Intersect, true);
   canvas.drawColor(Skia.Color(view.colors.paper));
   const top = -y / scale;

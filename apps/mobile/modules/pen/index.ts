@@ -59,8 +59,13 @@ export const PenView = requireNativeView<
     /** "ink" (default): the pen writes or erases; "point": it points, as for
      * selecting, and fingers tap too */
     mode?: "ink" | "point";
+    /** where one can scroll, in page coordinates */
+    pageLeft: number;
+    pageTop: number;
     pageWidth: number;
     pageHeight: number;
+    /** the smallest zoom, 1 being 100% */
+    minScale: number;
     onStroke: (event: NativeSyntheticEvent<PenStroke>) => void;
     /** when the pen comes down or lifts */
     onPenChange: (event: NativeSyntheticEvent<{ isDown: boolean }>) => void;

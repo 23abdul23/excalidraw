@@ -48,12 +48,29 @@ class PenView(context: Context, appContext: AppContext) :
   /** "ink": the pen writes or erases; "point": it points at the page, as for
    * selecting, and fingers tap too */
   var mode = INK
+  /** where one can scroll, in page coordinates */
+  var pageLeft = 0f
+    set(value) {
+      field = value
+      moveTo(pageX, pageY, scale)
+    }
+  var pageTop = 0f
+    set(value) {
+      field = value
+      moveTo(pageX, pageY, scale)
+    }
   var pageWidth = 1000f
     set(value) {
       field = value
       moveTo(pageX, pageY, scale)
     }
   var pageHeight = 1000f
+    set(value) {
+      field = value
+      moveTo(pageX, pageY, scale)
+    }
+  /** the smallest zoom, 1 being 100% */
+  var minScale = 1f
     set(value) {
       field = value
       moveTo(pageX, pageY, scale)
@@ -95,7 +112,12 @@ class PenView(context: Context, appContext: AppContext) :
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
-    moveTo(pageX, pageY, if (scale == 0f) density else scale)
+    if (scale == 0f) {
+      // where the page was before it grew: centered, or at the left if narrower
+      moveTo(max((w - HOME_WIDTH * density) / 2, 0f), 0f, density)
+    } else {
+      moveTo(pageX, pageY, scale)
+    }
   }
 
   // --- input -----------------------------------------------------------------
@@ -535,7 +557,7 @@ class PenView(context: Context, appContext: AppContext) :
     scroller.fling(
       pageX.toInt(), pageY.toInt(),
       velocity.getXVelocity(id).toInt(), velocity.getYVelocity(id).toInt(),
-      minX().toInt(), maxX().toInt(), minY().toInt(), 0
+      minX().toInt(), maxX().toInt(), minY().toInt(), maxY().toInt()
     )
     frames.isRecording = true
     postOnAnimation(flingStep)
@@ -565,21 +587,24 @@ class PenView(context: Context, appContext: AppContext) :
     sendPosition()
   }
 
-  private fun minX() = min(width - pageWidth * scale, maxX())
+  // pageX and pageY place the point 0, 0, which can be anywhere on the page
+  private fun minX() = min(width - (pageLeft + pageWidth) * scale, maxX())
 
   // a page narrower than the view is centered
-  private fun maxX() = max((width - pageWidth * scale) / 2, 0f)
+  private fun maxX() = max((width - pageWidth * scale) / 2, 0f) - pageLeft * scale
 
-  private fun minY() = min(height - pageHeight * scale, 0f)
+  private fun minY() = min(height - (pageTop + pageHeight) * scale, maxY())
+
+  private fun maxY() = -pageTop * scale
 
   private fun limitScale(value: Float) =
-    value.coerceIn(min(width / pageWidth, density), MAX_ZOOM * density)
+    value.coerceIn(minScale * density, MAX_ZOOM * density)
 
   private fun moveTo(newX: Float, newY: Float, newScale: Float) {
     if (width == 0 || height == 0 || newScale == 0f) return
     scale = limitScale(newScale)
     pageX = newX.coerceIn(minX(), maxX())
-    pageY = newY.coerceIn(minY(), 0f)
+    pageY = newY.coerceIn(minY(), maxY())
     placeInk()
     sendPosition()
   }
@@ -612,6 +637,8 @@ class PenView(context: Context, appContext: AppContext) :
   private companion object {
     const val ERASER_COLOR = 0x40868e96
     const val MAX_ZOOM = 10f
+    /** PAGE_WIDTH in JavaScript: the page's width before the canvas grew */
+    const val HOME_WIDTH = 1000f
     const val INK = "ink"
     const val FINGER_TAP_MS = 400L
   }

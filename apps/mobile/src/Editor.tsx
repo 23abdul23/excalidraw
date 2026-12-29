@@ -1,4 +1,11 @@
-import { useContext, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useDerivedValue,
@@ -33,11 +40,12 @@ import {
 } from "./selection";
 import { generateStrokes } from "./generatedPage";
 import { NoteEditor } from "./noteEditor";
+import { getPageLayout, getUnion, HOME } from "./bands";
 import {
   BAND_HEIGHT,
   drawPage,
   LIGHT_PAGE,
-  PAGE_WIDTH,
+  MAX_BANDS,
   PageCache,
 } from "./pageCache";
 import { setPenDown } from "./penActivity";
@@ -118,7 +126,8 @@ export const Editor = ({
   const [isTesting, setIsTesting] = useState(false);
   const [hasPressure, setHasPressure] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [contentBottom, setContentBottom] = useState(0);
+  /** around everything shown so far; it only grows */
+  const [elementBounds, setElementBounds] = useState(HOME);
 
   const position = useSharedValue<PagePosition>({
     x: 0,
@@ -167,18 +176,30 @@ export const Editor = ({
   const generated = useRef<PageItem[]>([]);
   const received = useRef({ strokes: 0, points: 0 });
 
-  // an empty screen follows the content; in steps, as a change costs a redraw
-  const pageHeight =
-    (Math.ceil(contentBottom / BAND_HEIGHT) + 1) * BAND_HEIGHT + size.height;
+  // an empty screen around the content; in steps, as a change costs a redraw
+  const { page, content, minScale } = useMemo(
+    () => getPageLayout(elementBounds, size, BAND_HEIGHT, MAX_BANDS),
+    [elementBounds, size],
+  );
 
   useEffect(() => {
-    cache.setView({ ...size, pageHeight });
-  }, [cache, size, pageHeight]);
+    cache.setView({ ...size, page, content });
+  }, [cache, size, page, content]);
 
   const show = (added: PageItem[]) => {
     cache.add(added);
-    const bottom = Math.max(...added.map(({ bounds }) => bounds.bottom));
-    setContentBottom((prev) => Math.max(prev, bottom));
+    setElementBounds((prev) => {
+      const next = added.reduce(
+        (all, { bounds }) => getUnion(all, bounds),
+        prev,
+      );
+      return next.left < prev.left ||
+        next.top < prev.top ||
+        next.right > prev.right ||
+        next.bottom > prev.bottom
+        ? next
+        : prev;
+    });
   };
 
   const [, refresh] = useReducer((count: number) => count + 1, 0);
@@ -582,7 +603,7 @@ export const Editor = ({
       try {
         drawPage(canvas, layers.value, position.value, {
           height: size.height,
-          pageHeight,
+          page,
           colors,
         });
         drawSelection(
@@ -633,8 +654,11 @@ export const Editor = ({
             eraser={tool.kind === "eraser"}
             mode={tool.kind === "select" ? "point" : "ink"}
             eraserWidth={ERASER_WIDTH}
-            pageWidth={PAGE_WIDTH}
-            pageHeight={pageHeight}
+            pageLeft={page.left}
+            pageTop={page.top}
+            pageWidth={page.right - page.left}
+            pageHeight={page.bottom - page.top}
+            minScale={minScale}
             onStroke={({ nativeEvent }) => onStroke(nativeEvent)}
             onPenChange={({ nativeEvent }) => setPenDown(nativeEvent.isDown)}
             onViewChange={onViewChange}
