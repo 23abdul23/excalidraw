@@ -71,7 +71,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [ ] X06 Labels in shapes and on arrows (bind, unbind, wrap in a container): double tap a shape to type its label; the rest in the long-press menu
 - [ ] X07 Auto-resize or fixed width, wrap: side handle sets the width; reset in the long-press menu
 - [ ] X10 Copy text: long-press menu
-- [ ] X09 List numbers go up on duplicate: comes with duplicate
+- [x] X09 List numbers go up on duplicate: comes with duplicate. The engine's `advanceDuplicatedListMarkers` (`1. foo` gives `2. foo`); here in the same undo step as the duplicate (the website makes it a step of its own)
 - [ ] X08 Text at an arrow's tip: a "+T" knob on the selected arrow (no hover on a tablet)
 - [ ] X03 Google fonts: offline-first, so never downloaded; text in such a font keeps its font name and is drawn with a bundled font
 
@@ -93,7 +93,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] O04 Group, ungroup, edit inside a group: buttons; double tap enters the group. "Group" and "Ungroup" in the Arrange sheet, as the website's (labels join the group; the group goes to its top element's layer; what came from different frames leaves them). Selecting is group-aware everywhere (tap, box, lasso, menu): an element brings its whole group, a tap while adding takes the group out. A double tap (two taps within 500 ms) on the selected group edits inside it: then a tap selects one element (or its inner group); selecting outside the group, or nothing, ends it. Shortcuts: ungrouping doesn't put the elements back into frames they lie in (the website does); a group gets one dashed box per element, not one around it
 - [x] O05 Lock, unlock, unlock all: long press a locked element shows "Unlock". "Lock" in the long-press menu of a selection locks it with its labels (then it can't be selected, moved or erased, as on the website); a long press on a locked element offers "Unlock" (its whole locked group), which unlocks and selects it; on empty canvas "Unlock all" appears when something is locked. Each is one undo step. Shortcut: locking several doesn't join them in a temporary group as the website does (that group lives in the website's app state, which notes don't keep)
 - [x] O06 Flip: buttons. "Horizontal" and "Vertical" under Flip in the Arrange sheet, the website's flip (its actionFlip followed on the engine's `resizeMultipleElements`): around the selection's centre, with labels and frames' contents; arrows rebind; a selection of only bound arrows swaps their heads; one undo step
-- [ ] O07 Duplicate: button; drag with the pen's side button held
+- [x] O07 Duplicate: button; drag with the pen's side button held. "Duplicate" in the long-press menu of a selection, and dragging the selection with the side button held drops a copy there (the original stays). The engine's `duplicateElements` in place: labels, frames' contents and groups (as new groups) come along, each copy just above its original, moved 10 as on the website; the copies get selected; one undo step
 - [ ] O08 Copy, cut, paste, also with other apps: Android clipboard; "Paste here" from a long press on empty canvas
 - [ ] O09 Frame commands (select all in frame, remove from frame, wrap in frame, frame rendering): long-press menu
 - [ ] O10 Crop an image: double tap the image, drag the crop handles

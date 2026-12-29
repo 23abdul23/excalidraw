@@ -98,6 +98,7 @@ import { ContextMenu } from "./ContextMenu";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getLockedAt, setLocked } from "./locks";
+import { duplicateSelected } from "./duplicate";
 import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
@@ -1056,9 +1057,27 @@ export const Editor = ({
     setSelection(locked ? [] : ids);
   };
 
+  /** O07: copies of the selection, moved by dx, dy; they get selected */
+  const duplicate = (dx?: number, dy?: number) => {
+    const {
+      added,
+      changed,
+      selectedIds: ids,
+    } = duplicateSelected(
+      getShownElements(),
+      selectedIds.current,
+      editingGroupId.current,
+      dx,
+      dy,
+    );
+    editor.addAll(added, changed).catch(reportError);
+    setSelection(ids);
+  };
+
   const menuItems: MenuItem[] = hasSelection
     ? [
         { label: "Delete", onPress: deleteSelected },
+        { label: "Duplicate", onPress: () => duplicate() },
         { label: "Lock", onPress: () => lock(selectedIds.current, true) },
         // S11
         {
@@ -1207,6 +1226,10 @@ export const Editor = ({
       const ids = selectedIds.current;
       if (isTap) {
         update(hidden.current);
+      } else if (handle === "move" && isSideButton) {
+        // O07: dragged with the side button, a copy goes there instead
+        update(hidden.current);
+        duplicate(point.x - start.x, point.y - start.y);
       } else {
         editor
           .transform(

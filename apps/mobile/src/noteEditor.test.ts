@@ -14,6 +14,7 @@ import { shapeToElement } from "./shapes";
 import { arrowToElement } from "./arrows";
 import { strokeToElement } from "./strokes";
 import { reorder } from "./arrange";
+import { duplicateSelected } from "./duplicate";
 
 import type { SaveStatus } from "./noteEditor";
 import type { Notes, StoredElement } from "./storage/notes";
@@ -192,6 +193,33 @@ describe("NoteEditor", () => {
     editor.redo();
     await restart();
     expect(editor.getIds()).toEqual([c.id, a.id, b.id]);
+  });
+
+  it("adds duplicates in place in one step, and undoes that (O07)", async () => {
+    const shape = (x: number) =>
+      shapeToElement(
+        "rectangle",
+        { x, y: 0 },
+        { x: x + 50, y: 50 },
+        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+      );
+    const [a, b] = [shape(0), shape(100)];
+    await editor.add(a);
+    await editor.add(b);
+    const shown = () =>
+      editor.getIds().flatMap((id) => editor.getElement(id) ?? []);
+    const { added, changed } = duplicateSelected(
+      shown(),
+      new Set([a.id]),
+      null,
+    );
+    await editor.addAll(added, changed);
+    expect(editor.getIds()).toEqual([a.id, added[0].id, b.id]);
+    editor.undo();
+    expect(editor.getElement(added[0].id)).toBeNull();
+    editor.redo();
+    await restart();
+    expect(editor.getIds()).toEqual([a.id, added[0].id, b.id]);
   });
 
   it("shows the same strokes after a restart, in the same order", async () => {

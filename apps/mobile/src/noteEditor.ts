@@ -43,6 +43,10 @@ const isEqual = (a: unknown, b: unknown) =>
     typeof b === "object" &&
     JSON.stringify(a) === JSON.stringify(b));
 
+/** bottom to top (indices compare as text) */
+const byIndex = (a: OrderedExcalidrawElement, b: OrderedExcalidrawElement) =>
+  a.index < b.index ? -1 : a.index > b.index ? 1 : 0;
+
 /** those that `restoreElement` keeps */
 const KNOWN_TYPES = new Set<string>([
   "text",
@@ -188,6 +192,32 @@ export class NoteEditor {
     return this.change([element, ...patched]);
   }
 
+  /**
+   * Adds new elements that have their indices already (as duplicates, in
+   * place among the others), and saves `changed`, in one step.
+   */
+  addAll(
+    added: readonly ExcalidrawElement[],
+    changed: readonly NonDeletedExcalidrawElement[] = [],
+  ) {
+    const elements = added.map(
+      (element) => ({ ...element } as OrderedExcalidrawElement),
+    );
+    const ordered = [...this.elements.values(), ...elements].sort(byIndex);
+    this.elements = new Map(ordered.map((each) => [each.id, each]));
+    this.top = ordered[ordered.length - 1];
+    const step = this.getPatches(changed);
+    const patched = this.patch(step, "after");
+    for (const { id } of elements) {
+      step.set(id, {
+        before: { isDeleted: true },
+        after: { isDeleted: false },
+      });
+    }
+    this.addStep(step);
+    return this.change([...elements, ...patched]);
+  }
+
   /** Deletes the elements that the eraser's points (x, y, pressure) touch. */
   erase(eraser: readonly number[]) {
     const elements = this.getIds().flatMap((id) => this.getElement(id) ?? []);
@@ -328,9 +358,7 @@ export class NoteEditor {
     }
     // O01: the order of the map is the order of the indices
     if (isReordered) {
-      const ordered = [...this.elements.values()].sort((a, b) =>
-        a.index < b.index ? -1 : a.index > b.index ? 1 : 0,
-      );
+      const ordered = [...this.elements.values()].sort(byIndex);
       this.elements = new Map(ordered.map((each) => [each.id, each]));
       this.top = ordered[ordered.length - 1];
     }
