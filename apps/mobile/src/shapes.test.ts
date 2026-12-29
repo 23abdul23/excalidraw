@@ -1,7 +1,9 @@
 import { ROUNDNESS } from "@excalidraw/common";
 import { describe, expect, it } from "vitest";
 
-import { getShapeBox, shapeToElement, TAP_SIZE } from "./shapes";
+import { getShapeBox, getTapSize, shapeToElement, TAP_SIZE } from "./shapes";
+
+import type { ShapeKind } from "./shapes";
 
 describe("getShapeBox", () => {
   it("spans the drag, in any direction", () => {
@@ -123,4 +125,29 @@ describe("sticky notes", () => {
     expect(note.width).toBe(note.height);
     expect(note.width).toBeGreaterThanOrEqual(75);
   });
+});
+
+describe("a drop from the toolbar", () => {
+  it.each<ShapeKind>(["rectangle", "diamond", "ellipse", "stickynote"])(
+    "places a %s where its preview was",
+    (kind) => {
+      // the preview the Editor draws while a button is dragged out
+      const half = getTapSize(kind) / 2;
+      const [x, y, width, height] = getShapeBox(
+        400,
+        300,
+        400 + half,
+        300 + half,
+        true,
+        true,
+      );
+      const dropped = shapeToElement(
+        kind,
+        { x: 400, y: 300 },
+        { x: 400, y: 300 },
+        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 6 },
+      );
+      expect(dropped).toMatchObject({ x, y, width, height });
+    },
+  );
 });

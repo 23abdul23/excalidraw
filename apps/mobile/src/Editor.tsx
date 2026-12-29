@@ -14,7 +14,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { Canvas, createPicture, Picture } from "react-native-skia";
 
-import type { SkImage, SkPicture } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { THEME } from "@excalidraw/common";
@@ -33,7 +32,7 @@ import { sketchToShape } from "./autoshape";
 import { bucketFill, getFillColor } from "./bucketFill";
 import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
-import { shapeToElement } from "./shapes";
+import { getTapSize, shapeToElement } from "./shapes";
 import { decodeImage } from "./render/images";
 import {
   getFrame,
@@ -83,6 +82,9 @@ import {
 import { moveSelected, transformSelected } from "./transform";
 import { getPressure, setPressure } from "./style";
 
+import type { SkImage, SkPicture } from "react-native-skia";
+import type { ComponentRef } from "react";
+
 import type {
   PagePosition,
   PenPoint,
@@ -96,6 +98,7 @@ import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
 import type { ShapeDraft } from "./render/drawDraft";
 import type { LineDraft, LineEnd } from "./lines";
 import type { ShapeKind } from "./shapes";
+import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
@@ -152,6 +155,9 @@ export const Editor = ({
   });
   const [isTesting, setIsTesting] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const pageRef = useRef<ComponentRef<typeof View>>(null);
+  // where the page view is in the window, for drags out of the toolbar
+  const pageAt = useRef({ x: 0, y: 0 });
   /** around everything shown so far; it only grows */
   const [elementBounds, setElementBounds] = useState(HOME);
 
@@ -579,6 +585,41 @@ export const Editor = ({
       afterDrawing(shape.id);
     },
   );
+  // T14: a shape's button dragged out of the toolbar places it where it drops
+  const dragShape = (
+    kind: ShapeKind,
+    phase: DragPhase,
+    x: number,
+    y: number,
+  ) => {
+    const { x: left, y: top, scale } = position.value;
+    const viewX = x - pageAt.current.x;
+    const viewY = y - pageAt.current.y;
+    const isOnPage =
+      viewX >= 0 && viewY >= 0 && viewX < size.width && viewY < size.height;
+    const sceneX = (viewX - left) / scale;
+    const sceneY = (viewY - top) / scale;
+    if (phase === "drop" && isOnPage) {
+      shapeDraft.value = null;
+      addShape(kind, sceneX, sceneY, sceneX, sceneY);
+    } else if ((phase === "start" || phase === "move") && isOnPage) {
+      const half = getTapSize(kind) / 2;
+      shapeDraft.value = {
+        kind,
+        x0: sceneX,
+        y0: sceneY,
+        x1: sceneX + half,
+        y1: sceneY + half,
+        keepRatio: true,
+        fromCenter: true,
+        color: tool.color,
+        isDone: false,
+      };
+    } else {
+      shapeDraft.value = null;
+    }
+  };
+
   const lassoOnRN = useStable((loop: number[], isSideButton: boolean) =>
     setSelection(
       lassoSelect(getShownElements(), loop, {
@@ -1012,12 +1053,17 @@ export const Editor = ({
           onUndo={editor.canUndo ? () => editor.undo() : null}
           onRedo={editor.canRedo ? () => editor.redo() : null}
           onToggleTests={() => setIsTesting(!isTesting)}
+          onDragShape={dragShape}
         />
         <View
+          ref={pageRef}
           style={styles.page}
-          onLayout={({ nativeEvent: { layout } }) =>
-            setSize({ width: layout.width, height: layout.height })
-          }
+          onLayout={({ nativeEvent: { layout } }) => {
+            setSize({ width: layout.width, height: layout.height });
+            pageRef.current?.measure((_x, _y, _width, _height, left, top) => {
+              pageAt.current = { x: left, y: top };
+            });
+          }}
         >
           <Canvas style={StyleSheet.absoluteFill} android={{ opaque: true }}>
             <Picture picture={picture} />

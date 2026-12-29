@@ -2,9 +2,11 @@ import { useContext } from "react";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
+import { DragOut } from "./DragOut";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
 
+import type { DragPhase } from "./DragOut";
 import type { SaveStatus } from "./noteEditor";
 import type { ShapeKind } from "./shapes";
 import type { Pen } from "./strokes";
@@ -57,6 +59,13 @@ type Props = {
   onUndo: (() => void) | null;
   onRedo: (() => void) | null;
   onToggleTests: () => void;
+  /** a shape's button dragged out onto the page */
+  onDragShape: (
+    kind: ShapeKind,
+    phase: DragPhase,
+    x: number,
+    y: number,
+  ) => void;
 };
 
 export const Toolbar = ({
@@ -66,6 +75,7 @@ export const Toolbar = ({
   onUndo,
   onRedo,
   onToggleTests,
+  onDragShape,
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
@@ -108,12 +118,16 @@ export const Toolbar = ({
           onPress={() => choose({ kind: "hand" })}
         />
         {SHAPES.map(({ kind, label }) => (
-          <Button
+          <DragOut
             key={kind}
-            label={label}
-            isSelected={tool.kind === kind}
-            onPress={() => choose({ kind })}
-          />
+            onDrag={(phase, x, y) => onDragShape(kind, phase, x, y)}
+          >
+            <Button
+              label={label}
+              isSelected={tool.kind === kind}
+              onPress={() => choose({ kind })}
+            />
+          </DragOut>
         ))}
         <Button
           label="Line"
@@ -260,7 +274,15 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     paddingHorizontal: 8,
   },
-  group: { flexDirection: "row", alignItems: "center", gap: 4 },
+  // (wraps when there are more tools than fit across the screen)
+  group: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: "100%",
+  },
   color: { width: 24, height: 24, borderRadius: 12 },
   width: { width: 24, borderRadius: 4 },
   // as wide for both texts, so that the bar doesn't move after every stroke

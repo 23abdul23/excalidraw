@@ -17,6 +17,10 @@ export type ShapeKind = "rectangle" | "diamond" | "ellipse" | "stickynote";
 /** a tap places a shape this large, in page units */
 export const TAP_SIZE = 100;
 
+/** the size of the shape a tap (or a drop from the toolbar) places */
+export const getTapSize = (kind: ShapeKind) =>
+  kind === "stickynote" ? DEFAULT_STICKY_NOTE_SIZE : TAP_SIZE;
+
 /**
  * The box of a shape dragged from x0, y0 to x1, y1: a square (or circle) with
  * `keepRatio`, around the start with `fromCenter`. [left, top, width, height]
@@ -115,7 +119,7 @@ const stickyNoteToElement = (
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const size = isTap
-    ? DEFAULT_STICKY_NOTE_SIZE
+    ? getTapSize("stickynote")
     : Math.max(
         (fromCenter ? 2 : 1) * Math.max(Math.abs(dx), Math.abs(dy)),
         min.width,
