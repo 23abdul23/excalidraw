@@ -48,6 +48,8 @@ class PenView(context: Context, appContext: AppContext) :
   /** "ink": the pen writes or erases; "point": it points at the page, as for
    * selecting, and fingers tap too */
   var mode = INK
+  /** in the "ink" mode, one finger writes like the pen; two scroll and zoom */
+  var fingerDraws = false
   /** where one can scroll, in page coordinates */
   var pageLeft = 0f
     set(value) {
@@ -132,6 +134,15 @@ class PenView(context: Context, appContext: AppContext) :
       MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
         // keeps React Native from sending every move to JavaScript
         NativeGestureUtil.notifyNativeGestureStarted(this, event)
+        if (drawingFinger >= 0) stopFingerStroke(event, index)
+        else if (fingerDraws && mode == INK && !penDown &&
+          event.actionMasked == MotionEvent.ACTION_DOWN &&
+          event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER
+        ) {
+          drawingFinger = event.getPointerId(index)
+          // (the first touch: nothing else is down)
+          ignoredTouches.clear()
+        }
         if (!isPen(event, index)) startTouch(event, index)
         else if (mode == INK) startStroke(event, index)
         else startPointing(event, index)
@@ -158,12 +169,35 @@ class PenView(context: Context, appContext: AppContext) :
           else cancelStroke(event)
         }
     }
+    val action = event.actionMasked
+    if (action == MotionEvent.ACTION_CANCEL || (action == MotionEvent.ACTION_UP ||
+        action == MotionEvent.ACTION_POINTER_UP) && event.getPointerId(index) == drawingFinger
+    ) {
+      drawingFinger = -1
+    }
     return true
   }
 
+  /** the pen, or the finger that writes like it */
   private fun isPen(event: MotionEvent, index: Int): Boolean {
     val type = event.getToolType(index)
-    return type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
+    return type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER ||
+      event.getPointerId(index) == drawingFinger
+  }
+
+  /** the finger that writes like the pen, or -1 */
+  private var drawingFinger = -1
+
+  /**
+   * Something else touched while a finger writes: a second finger means the
+   * two scroll or zoom (or tap, as for undo), the pen takes over. The stroke
+   * so far is dropped.
+   */
+  private fun stopFingerStroke(event: MotionEvent, index: Int) {
+    val finger = event.findPointerIndex(drawingFinger)
+    drawingFinger = -1
+    cancelStroke(event)
+    if (finger >= 0 && !isPen(event, index)) startTouch(event, finger)
   }
 
   private fun penIndex(event: MotionEvent): Int {

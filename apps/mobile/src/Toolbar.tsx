@@ -16,6 +16,8 @@ export type Tool = Pen & {
   keepRatio: boolean;
   /** resizing keeps the centre (Alt on the website) */
   fromCenter: boolean;
+  /** one finger writes like the pen (palms may then write too) */
+  fingerDraws: boolean;
 };
 
 type Props = {
@@ -113,6 +115,13 @@ export const Toolbar = ({
           </Button>
         ))}
       </View>
+      <Button
+        label="Finger draws"
+        isSelected={tool.fingerDraws}
+        onPress={() =>
+          onToolChange({ ...tool, fingerDraws: !tool.fingerDraws })
+        }
+      />
       <View style={styles.group}>
         <Button label="Undo" isDisabled={!onUndo} onPress={() => onUndo?.()} />
         <Button label="Redo" isDisabled={!onRedo} onPress={() => onRedo?.()} />

@@ -28,6 +28,7 @@ class PenModule : Module() {
       Prop("eraser") { view: PenView, value: Boolean -> view.eraser = value }
       Prop("eraserWidth") { view: PenView, value: Float -> view.eraserWidth = value }
       Prop("mode") { view: PenView, value: String? -> view.mode = value ?: "ink" }
+      Prop("fingerDraws") { view: PenView, value: Boolean -> view.fingerDraws = value }
       Prop("pageLeft") { view: PenView, value: Float -> view.pageLeft = value }
       Prop("pageTop") { view: PenView, value: Float -> view.pageTop = value }
       Prop("minScale") { view: PenView, value: Float -> view.minScale = value }

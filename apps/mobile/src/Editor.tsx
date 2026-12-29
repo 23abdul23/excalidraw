@@ -132,6 +132,7 @@ export const Editor = ({
     isAdding: false,
     keepRatio: false,
     fromCenter: false,
+    fingerDraws: false,
   });
   const [isTesting, setIsTesting] = useState(false);
   const [hasPressure, setHasPressure] = useState(false);
@@ -711,6 +712,7 @@ export const Editor = ({
             inkColor={toShown(tool.color, theme)}
             eraser={tool.kind === "eraser"}
             mode={tool.kind === "select" ? "point" : "ink"}
+            fingerDraws={tool.fingerDraws}
             eraserWidth={ERASER_WIDTH}
             pageLeft={page.left}
             pageTop={page.top}
