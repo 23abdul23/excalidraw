@@ -126,6 +126,7 @@ import { getPressure, setPressure } from "./style";
 import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
 import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
+import { colorPins, toPins } from "./pins";
 import { MainMenu } from "./MainMenu";
 import { CanvasColors, getPaperColor } from "./CanvasColors";
 import { StatsPanel } from "./StatsPanel";
@@ -247,6 +248,16 @@ export const Editor = ({
   });
   const [isTesting, setIsTesting] = useState(false);
   const [settings, changeSettings] = useSettings(savedSettings, settingsStore);
+  // S03: the pins of this device, saved as they change
+  useEffect(
+    () =>
+      colorPins.connect(toPins(settings.pinnedColors), (pins) =>
+        changeSettings({ pinnedColors: [...pins] }),
+      ),
+    // (only the saved pins: later ones are the store's)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   /** V03: only the page, and a way out; for this session */
   const [isZen, setIsZen] = useState(false);

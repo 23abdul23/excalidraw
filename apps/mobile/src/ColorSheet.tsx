@@ -11,6 +11,8 @@ import {
 
 import { Button } from "./Button";
 import { getPalette } from "./colors";
+import { PinnedColors } from "./PinnedColors";
+import { colorPins, togglePin } from "./pins";
 import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { ColorKey } from "./colors";
@@ -37,6 +39,7 @@ export const ColorSheet = ({
   const theme = useContext(ThemeContext);
   const [typed, setTyped] = useState(color ?? "");
   const typedColor = normalizeInputColor(typed);
+  const { pins, set: setPins } = colorPins.usePins();
   const choose = (chosen: string) => {
     onChange(chosen);
     onClose();
@@ -50,6 +53,10 @@ export const ColorSheet = ({
       />
       <View style={[styles.sheet, { backgroundColor: ui.bar }]}>
         <Text style={[styles.title, { color: ui.text }]}>{title}</Text>
+        <PinnedColors color={color} onChoose={choose} />
+        <Text style={{ color: ui.muted }}>
+          Long press a colour to pin it, drag a pin to move it
+        </Text>
         <View style={styles.palette} accessibilityRole="radiogroup">
           {getPalette(colorKey).map(({ name, colors }) => (
             <View key={name} style={styles.column}>
@@ -59,6 +66,7 @@ export const ColorSheet = ({
                   label={colors.length > 1 ? `${name} ${i + 1}` : name}
                   isSelected={each === color}
                   onPress={() => choose(each)}
+                  onLongPress={() => setPins(togglePin(pins, each))}
                 >
                   <View
                     style={[
@@ -99,6 +107,9 @@ export const ColorSheet = ({
             label="Use"
             isDisabled={!typedColor}
             onPress={() => typedColor && choose(typedColor)}
+            onLongPress={() =>
+              typedColor && setPins(togglePin(pins, typedColor))
+            }
           />
         </View>
       </View>

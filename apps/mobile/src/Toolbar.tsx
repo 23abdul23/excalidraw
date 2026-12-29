@@ -9,6 +9,8 @@ import type { ExcalidrawElementType } from "@excalidraw/element/types";
 
 import { Button } from "./Button";
 import { ColorButton, ColorSheet } from "./ColorSheet";
+import { PinnedColors } from "./PinnedColors";
+import { colorPins } from "./pins";
 import { StyleButton } from "./StylePanel";
 import { DragOut } from "./DragOut";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
@@ -113,7 +115,10 @@ export const Toolbar = ({
   const ui = useUI();
   const theme = useContext(ThemeContext);
   const [isPicking, setIsPicking] = useState(false);
-  const isOtherColor = PEN_COLORS.every(({ color }) => color !== tool.color);
+  const { pins } = colorPins.usePins();
+  const isOtherColor =
+    PEN_COLORS.every(({ color }) => color !== tool.color) &&
+    !pins.includes(tool.color);
   // choosing a color or a width is for writing, or drawing shapes and lines
   const choose = (change: Partial<Tool>) =>
     onToolChange({
@@ -256,6 +261,10 @@ export const Toolbar = ({
             />
           </Button>
         ))}
+        <PinnedColors
+          color={tool.color}
+          onChoose={(color) => choose({ color })}
+        />
         <Button
           label="More colours"
           isSelected={isOtherColor}

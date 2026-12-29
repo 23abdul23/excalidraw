@@ -16,6 +16,8 @@ export type Settings = {
   hasMinimap: boolean;
   /** SD01: the System Design mode: the component bar and its tools */
   isSystemDesign: boolean;
+  /** S03: the pinned colours, in their order */
+  pinnedColors: string[];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hasToolHints: true,
   hasMinimap: false,
   isSystemDesign: false,
+  pinnedColors: [],
 };
 
 export type SettingsStore = Pick<Notes, "getSettings" | "setSetting">;

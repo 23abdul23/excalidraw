@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 export const Button = ({
   label,
   onPress,
+  onLongPress,
   isSelected,
   isDisabled = false,
   children,
@@ -18,6 +19,8 @@ export const Button = ({
   /** shown if there are no children, and read by screen readers */
   label: string;
   onPress: () => void;
+  /** S03: as for onPress, the pen's palm is ignored */
+  onLongPress?: () => void;
   /** for one of several choices */
   isSelected?: boolean;
   isDisabled?: boolean;
@@ -42,6 +45,16 @@ export const Button = ({
           onPress();
         }
       }}
+      onLongPress={
+        onLongPress &&
+        (() => {
+          const isIgnored = isPalm.current?.();
+          isPalm.current = null;
+          if (!isIgnored) {
+            onLongPress();
+          }
+        })
+      }
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: ui.button },
