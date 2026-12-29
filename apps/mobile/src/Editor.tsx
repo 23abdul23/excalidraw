@@ -26,6 +26,8 @@ import { PenView } from "../modules/pen";
 import { reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
+import { drawDraft } from "./render/drawDraft";
+import { shapeToElement } from "./shapes";
 import { decodeImage } from "./render/images";
 import {
   getFrame,
@@ -62,7 +64,7 @@ import {
 } from "./strokes";
 import { TestPanel } from "./TestPanel";
 import { getUI, ThemeContext, toShown } from "./theme";
-import { Toolbar } from "./Toolbar";
+import { isShape, Toolbar } from "./Toolbar";
 import { ZoomBar } from "./ZoomBar";
 import { Button } from "./Button";
 import {
@@ -84,6 +86,8 @@ import type { SaveStatus } from "./noteEditor";
 import type { MenuItem } from "./ContextMenu";
 import type { Layer, PageItem } from "./pageCache";
 import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
+import type { ShapeDraft } from "./render/drawDraft";
+import type { ShapeKind } from "./shapes";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
@@ -155,6 +159,9 @@ export const Editor = ({
   // (for the worklet)
   const keepRatio = useSharedValue(false);
   const isBox = useSharedValue(false);
+  const shapeKind = useSharedValue<ShapeKind | null>(null);
+  const shapeColor = useSharedValue("");
+  const shapeDraft = useSharedValue<ShapeDraft | null>(null);
   const fromCenter = useSharedValue(false);
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
@@ -369,6 +376,8 @@ export const Editor = ({
     keepRatio.value = newTool.keepRatio;
     isBox.value = newTool.isBox;
     fromCenter.value = newTool.fromCenter;
+    shapeKind.value = isShape(newTool.kind) ? newTool.kind : null;
+    shapeColor.value = toShown(newTool.color, theme);
     if (newTool.kind !== "select") {
       setSelection([]);
     }
@@ -391,6 +400,29 @@ export const Editor = ({
     );
   };
   const selectOnRN = useStable(onSelect);
+  const addShape = useStable(
+    (kind: ShapeKind, x0: number, y0: number, x: number, y: number) => {
+      editor
+        .add(
+          shapeToElement(
+            kind,
+            { x: x0, y: y0 },
+            { x, y },
+            {
+              keepRatio: tool.keepRatio,
+              fromCenter: tool.fromCenter,
+              color: tool.color,
+              tapSlop: TAP_SLOP / position.value.scale,
+            },
+          ),
+        )
+        .catch(reportError);
+      // drawn by now
+      if (shapeDraft.value?.isDone) {
+        shapeDraft.value = null;
+      }
+    },
+  );
   const lassoOnRN = useStable((loop: number[], isSideButton: boolean) =>
     setSelection(
       lassoSelect(getShownElements(), loop, {
@@ -598,6 +630,31 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
+        const kind = shapeKind.value;
+        if (kind && phase !== "longpress") {
+          const draft = shapeDraft.value;
+          if (phase === "down" && !isFinger) {
+            shapeDraft.value = {
+              kind,
+              x0: x,
+              y0: y,
+              x1: x,
+              y1: y,
+              keepRatio: keepRatio.value,
+              fromCenter: fromCenter.value,
+              color: shapeColor.value,
+              isDone: false,
+            };
+          } else if (draft && !draft.isDone && phase === "move") {
+            shapeDraft.value = { ...draft, x1: x, y1: y };
+          } else if (draft && !draft.isDone && phase === "up") {
+            shapeDraft.value = { ...draft, x1: x, y1: y, isDone: true };
+            scheduleOnRN(addShape, kind, draft.x0, draft.y0, x, y);
+          } else if (phase === "cancel") {
+            shapeDraft.value = null;
+          }
+          return;
+        }
         const drag = selectionDrag.value;
         const move = selectionMove.value;
         const { scale } = position.value;
@@ -693,6 +750,7 @@ export const Editor = ({
           page,
           colors,
         });
+        drawDraft(canvas, shapeDraft.value);
         drawSelection(
           canvas,
           selectionBoxes.value,
@@ -740,7 +798,7 @@ export const Editor = ({
             inkColor={toShown(tool.color, theme)}
             eraser={tool.kind === "eraser"}
             mode={
-              tool.kind === "select"
+              tool.kind === "select" || isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"
                 ? "pan"

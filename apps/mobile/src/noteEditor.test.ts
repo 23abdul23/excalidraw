@@ -10,6 +10,7 @@ import { NoteEditor } from "./noteEditor";
 import { openLastNote } from "./storage/lastNote";
 import { openNotes } from "./storage/notes";
 import { openTestDatabase } from "./storage/testDatabase";
+import { shapeToElement } from "./shapes";
 import { strokeToElement } from "./strokes";
 
 import type { SaveStatus } from "./noteEditor";
@@ -92,6 +93,29 @@ const erase = (...ys: number[]) =>
   editor.erase(ys.flatMap((y) => [150, y, 0.5]));
 
 describe("NoteEditor", () => {
+  it("adds shapes on top, saved, and undoes them", async () => {
+    write(100);
+    const shape = shapeToElement(
+      "diamond",
+      { x: 10, y: 10 },
+      { x: 60, y: 40 },
+      { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+    );
+    await editor.add(shape);
+    expect(editor.getIds().at(-1)).toBe(shape.id);
+    expect(editor.getElement(shape.id)).toMatchObject({
+      type: "diamond",
+      width: 50,
+      height: 30,
+    });
+    editor.undo();
+    expect(editor.getElement(shape.id)).toBeNull();
+    editor.redo();
+    await restart();
+    expect(getRows().find(({ id }) => id === shape.id)?.type).toBe("diamond");
+    expect(editor.getElement(shape.id)?.type).toBe("diamond");
+  });
+
   it("shows the same strokes after a restart, in the same order", async () => {
     write(300);
     write(100);

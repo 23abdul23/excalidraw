@@ -6,10 +6,20 @@ import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { SaveStatus } from "./noteEditor";
+import type { ShapeKind } from "./shapes";
 import type { Pen } from "./strokes";
 
+export const SHAPES: { kind: ShapeKind; label: string }[] = [
+  { kind: "rectangle", label: "Rectangle" },
+  { kind: "diamond", label: "Diamond" },
+  { kind: "ellipse", label: "Ellipse" },
+];
+
+export const isShape = (kind: Tool["kind"]): kind is ShapeKind =>
+  SHAPES.some((shape) => shape.kind === kind);
+
 export type Tool = Pen & {
-  kind: "pen" | "eraser" | "select" | "hand";
+  kind: "pen" | "eraser" | "select" | "hand" | ShapeKind;
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
   /** resizing keeps the width to height ratio (Shift on the website) */
@@ -41,9 +51,13 @@ export const Toolbar = ({
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
-  // choosing a color or a width is for writing
+  // choosing a color or a width is for writing, or drawing shapes
   const choose = (change: Partial<Tool>) =>
-    onToolChange({ ...tool, kind: "pen", ...change });
+    onToolChange({
+      ...tool,
+      kind: isShape(tool.kind) ? tool.kind : "pen",
+      ...change,
+    });
   return (
     <View style={[styles.bar, { backgroundColor: ui.bar }]}>
       <View style={styles.group} accessibilityRole="radiogroup">
@@ -67,19 +81,33 @@ export const Toolbar = ({
           isSelected={tool.kind === "hand"}
           onPress={() => choose({ kind: "hand" })}
         />
+        {SHAPES.map(({ kind, label }) => (
+          <Button
+            key={kind}
+            label={label}
+            isSelected={tool.kind === kind}
+            onPress={() => choose({ kind })}
+          />
+        ))}
       </View>
-      {tool.kind === "select" && (
+      {(tool.kind === "select" || isShape(tool.kind)) && (
         <View style={styles.group}>
-          <Button
-            label="Box select"
-            isSelected={tool.isBox}
-            onPress={() => onToolChange({ ...tool, isBox: !tool.isBox })}
-          />
-          <Button
-            label="Add to selection"
-            isSelected={tool.isAdding}
-            onPress={() => onToolChange({ ...tool, isAdding: !tool.isAdding })}
-          />
+          {tool.kind === "select" && (
+            <>
+              <Button
+                label="Box select"
+                isSelected={tool.isBox}
+                onPress={() => onToolChange({ ...tool, isBox: !tool.isBox })}
+              />
+              <Button
+                label="Add to selection"
+                isSelected={tool.isAdding}
+                onPress={() =>
+                  onToolChange({ ...tool, isAdding: !tool.isAdding })
+                }
+              />
+            </>
+          )}
           <Button
             label="Keep ratio"
             isSelected={tool.keepRatio}

@@ -2,6 +2,7 @@ import { arrayToMap } from "@excalidraw/common";
 import { newElementWith, syncMovedIndices } from "@excalidraw/element";
 
 import type {
+  ExcalidrawElement,
   ElementsMap,
   ExcalidrawFreeDrawElement,
   NonDeletedExcalidrawElement,
@@ -141,9 +142,9 @@ export class NoteEditor {
     return element?.type === "freedraw" ? element : null;
   }
 
-  /** Resolves once the stroke is saved, or its first write has failed. */
-  add(stroke: ExcalidrawFreeDrawElement) {
-    const element = { ...stroke };
+  /** Adds a new element on top. Resolves once it is saved, or its first write has failed. */
+  add(added: ExcalidrawElement) {
+    const element = { ...added };
     syncMovedIndices(
       this.top ? [this.top, element] : [element],
       arrayToMap([element]),
