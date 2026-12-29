@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import {
+  Alert,
   AppState,
   Linking,
   StatusBar,
@@ -124,6 +125,7 @@ import { MainMenu } from "./MainMenu";
 import { CanvasColors, getPaperColor } from "./CanvasColors";
 import { StatsPanel } from "./StatsPanel";
 import { getStats, setStat } from "./stats";
+import { getToolHint } from "./toolHints";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -1040,8 +1042,36 @@ export const Editor = ({
       isOn: settings.isSnapping,
       onPress: () => changeSettings({ isSnapping: !settings.isSnapping }),
     },
+    {
+      label: "Tool hints",
+      isOn: settings.hasToolHints,
+      onPress: () => changeSettings({ hasToolHints: !settings.hasToolHints }),
+    },
     { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
+    {
+      label: "Clear canvas",
+      onPress: () =>
+        Alert.alert(
+          "Clear the canvas?",
+          "Everything on it is deleted. Undo brings it back.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Clear",
+              style: "destructive",
+              onPress: () => {
+                finishLine();
+                finishText();
+                setSelection([]);
+                editor
+                  .delete(getShownElements().map(({ id }) => id))
+                  ?.catch(reportError);
+              },
+            },
+          ],
+        ),
+    },
     {
       label: "View mode",
       onPress: () => {
@@ -1708,6 +1738,21 @@ export const Editor = ({
                 : `${unknown} items can't be shown here. They stay in the note.`}
             </Text>
           )}
+          {!hint &&
+            !unknown &&
+            settings.hasToolHints &&
+            !isZen &&
+            !isViewMode && (
+              <Text
+                style={[
+                  styles.notice,
+                  styles.toolHint,
+                  { color: ui.muted, backgroundColor: ui.bar },
+                ]}
+              >
+                {getToolHint(tool.kind, { hasSelection, isLineOpen })}
+              </Text>
+            )}
           {hint && (
             <Text
               style={[
@@ -1740,6 +1785,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, overflow: "hidden" },
   backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
   done: { position: "absolute", bottom: 16, right: 16 },
+  toolHint: { fontSize: 14, paddingVertical: 4, opacity: 0.9 },
   exit: {
     position: "absolute",
     top: (StatusBar.currentHeight ?? 0) + 8,

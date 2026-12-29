@@ -10,11 +10,14 @@ export type Settings = {
   isGrid: boolean;
   /** V02: what is moved snaps to the corners and centres of the rest */
   isSnapping: boolean;
+  /** V08: a short hint about the current tool at the top */
+  hasToolHints: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   isGrid: false,
   isSnapping: false,
+  hasToolHints: true,
 };
 
 export type SettingsStore = Pick<Notes, "getSettings" | "setSetting">;
