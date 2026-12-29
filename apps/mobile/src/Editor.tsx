@@ -105,6 +105,7 @@ import { ArrangeSheet } from "./ArrangeSheet";
 import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getLockedAt, setLocked } from "./locks";
 import { duplicateSelected } from "./duplicate";
+import { cropImage, getCroppable, resetCrop } from "./crop";
 import {
   canWrapInFrame,
   getFrameContents,
@@ -376,6 +377,9 @@ export const Editor = ({
     lockedIds?: Set<string>;
   } | null>(null);
   const [isArranging, setIsArranging] = useState(false);
+  /** O10: the image being cropped: its handles crop it */
+  const croppingId = useRef<string | null>(null);
+  const [isCropping, setIsCropping] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
@@ -597,6 +601,13 @@ export const Editor = ({
     if (!elements.length) {
       setIsArranging(false);
     }
+    if (
+      croppingId.current &&
+      (elements.length !== 1 || elements[0].id !== croppingId.current)
+    ) {
+      croppingId.current = null;
+      setIsCropping(false);
+    }
     // (the selection bar shows the properties of what is selected)
     refresh();
     selectionBoxes.value = elements.map((element) =>
@@ -607,13 +618,16 @@ export const Editor = ({
       new Set(elements.filter(isFrameLikeElement).map(({ id }) => id)),
       getShownElements(),
     ).flatMap((id) => editor.getElement(id) ?? []);
-    selectionPictures.value = withLabels([...elements, ...children], (id) =>
-      editor.getElement(id),
-    ).flatMap((element) =>
-      canDraw(element)
-        ? [toPageItem(element, elementsMap, images.current, theme).picture]
-        : [],
-    );
+    // (a crop's preview is its box only)
+    selectionPictures.value = croppingId.current
+      ? []
+      : withLabels([...elements, ...children], (id) =>
+          editor.getElement(id),
+        ).flatMap((element) =>
+          canDraw(element)
+            ? [toPageItem(element, elementsMap, images.current, theme).picture]
+            : [],
+        );
   };
 
   const [editor] = useState(
@@ -970,11 +984,17 @@ export const Editor = ({
       const element = before.has(id) ? editor.getElement(id) : null;
       const group = element && getGroupToEdit(element, editingGroupId.current);
       if (
-        group &&
+        element &&
         last?.id === id &&
         Date.now() - last.time < DOUBLE_TAP_TIME
       ) {
-        editingGroupId.current = group;
+        if (group) {
+          editingGroupId.current = group;
+        } else if (getCroppable([element])) {
+          // O10: a double tap on an image crops it
+          startCrop(id);
+          return;
+        }
       }
     }
     // T16: a tap on the embed already selected opens it in the browser
@@ -1328,8 +1348,37 @@ export const Editor = ({
     ];
   };
 
+  /** O10: the selected image's handles crop it until another selection */
+  const startCrop = (id: string) => {
+    croppingId.current = id;
+    setIsCropping(true);
+    setSelection([id]);
+  };
+
+  /** O10: crop commands for a selected image */
+  const getCropItems = (): MenuItem[] => {
+    const image = getCroppable(getSelected());
+    return image
+      ? [
+          { label: "Crop", onPress: () => startCrop(image.id) },
+          ...(image.crop
+            ? [
+                {
+                  label: "Reset crop",
+                  onPress: () =>
+                    editor
+                      .transform([resetCrop(image, editor.getElementsMap())])
+                      ?.catch(reportError),
+                },
+              ]
+            : []),
+        ]
+      : [];
+  };
+
   const menuItems: MenuItem[] = hasSelection
     ? [
+        ...(menuAt ? getCropItems() : []),
         ...(menuAt ? getFrameItems() : []),
         { label: "Copy", onPress: () => copySelected().catch(reportError) },
         {
@@ -1553,6 +1602,30 @@ export const Editor = ({
       const ids = selectedIds.current;
       if (isTap) {
         update(hidden.current);
+      } else if (
+        croppingId.current &&
+        handle !== "move" &&
+        handle !== "rotation"
+      ) {
+        // O10: the handles crop the image
+        const image = getCroppable(getSelected());
+        const picture = image?.fileId && images.current.get(image.fileId);
+        if (image && picture) {
+          editor
+            .transform([
+              cropImage(
+                image,
+                editor.getElementsMap(),
+                handle,
+                { width: picture.width(), height: picture.height() },
+                point,
+                tool.keepRatio,
+              ),
+            ])
+            ?.catch(reportError);
+        } else {
+          update(hidden.current);
+        }
       } else if (handle === "move" && isSideButton) {
         // O07: dragged with the side button, a copy goes there instead
         update(hidden.current);
@@ -2061,6 +2134,18 @@ export const Editor = ({
               onChangeText={(text) => (typed.current = text)}
               onDone={() => finishText(true)}
             />
+          )}
+          {isCropping && (
+            <View style={styles.done}>
+              <Button
+                label="Done cropping"
+                onPress={() => {
+                  croppingId.current = null;
+                  setIsCropping(false);
+                  setSelection(selectedIds.current);
+                }}
+              />
+            </View>
           )}
           {isLineOpen && (
             <View style={styles.done}>
