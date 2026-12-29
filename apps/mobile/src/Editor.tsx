@@ -107,6 +107,16 @@ import { getLockedAt, setLocked } from "./locks";
 import { duplicateSelected } from "./duplicate";
 import { cropImage, getCroppable, resetCrop } from "./crop";
 import {
+  dragArcSide,
+  getArcHandles,
+  getSelectedEllipse,
+  isSlice,
+  setArc,
+  toPieSlice,
+} from "./pieSlice";
+import { drawArcHandles, getArcHandleAt } from "./render/drawArcHandles";
+import type { ArcDrag, ArcHandles } from "./render/drawArcHandles";
+import {
   canWrapInFrame,
   getFrameContents,
   getFrameToUnwrap,
@@ -363,6 +373,9 @@ export const Editor = ({
   const fromCenter = useSharedValue(false);
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
+  /** O11: the selected wedge's side knobs, and the one being dragged */
+  const arcHandles = useSharedValue<ArcHandles | null>(null);
+  const arcDrag = useSharedValue<ArcDrag | null>(null);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   /** O04: the group whose elements are selected one by one */
   const editingGroupId = useRef<string | null>(null);
@@ -610,6 +623,8 @@ export const Editor = ({
     }
     // (the selection bar shows the properties of what is selected)
     refresh();
+    const ellipse = getSelectedEllipse(elements);
+    arcHandles.value = ellipse && getArcHandles(ellipse);
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
@@ -1376,8 +1391,46 @@ export const Editor = ({
       : [];
   };
 
+  /** O11: a wedge's side dragged to a point */
+  const finishArc = useStable((side: ArcDrag["side"], x: number, y: number) => {
+    const ellipse = getSelectedEllipse(getSelected());
+    if (ellipse && isSlice(ellipse)) {
+      editor
+        .transform(dragArcSide(getShownElements(), ellipse, side, { x, y }))
+        ?.catch(reportError);
+    }
+  });
+
+  /** O11: the pie slice commands of a selected ellipse */
+  const getSliceItems = (): MenuItem[] => {
+    const ellipse = getSelectedEllipse(getSelected());
+    if (!ellipse) {
+      return [];
+    }
+    return isSlice(ellipse)
+      ? [
+          {
+            label: "Whole ellipse",
+            onPress: () =>
+              editor
+                .transform(setArc(getShownElements(), ellipse, null))
+                ?.catch(reportError),
+          },
+        ]
+      : [
+          {
+            label: "Pie slice",
+            onPress: () =>
+              editor
+                .transform(toPieSlice(getShownElements(), ellipse))
+                ?.catch(reportError),
+          },
+        ];
+  };
+
   const menuItems: MenuItem[] = hasSelection
     ? [
+        ...(menuAt ? getSliceItems() : []),
         ...(menuAt ? getCropItems() : []),
         ...(menuAt ? getFrameItems() : []),
         { label: "Copy", onPress: () => copySelected().catch(reportError) },
@@ -1851,6 +1904,27 @@ export const Editor = ({
           }
           return;
         }
+        // O11: a wedge's side knob, dragged around its ellipse
+        const arc = arcDrag.value;
+        const side =
+          phase === "down" && !isFinger
+            ? getArcHandleAt(arcHandles.value, x, y, position.value.scale)
+            : null;
+        if (side) {
+          arcDrag.value = { side, x, y };
+          return;
+        }
+        if (arc && phase !== "tap" && phase !== "longpress") {
+          if (phase === "move") {
+            arcDrag.value = { ...arc, x, y };
+          } else {
+            arcDrag.value = null;
+            if (phase === "up") {
+              scheduleOnRN(finishArc, arc.side, x, y);
+            }
+          }
+          return;
+        }
         const drag = selectionDrag.value;
         const move = selectionMove.value;
         const { scale } = position.value;
@@ -1992,6 +2066,12 @@ export const Editor = ({
           selectionMove.value,
         );
         drawSnapLines(canvas, snapLines.value, position.value.scale);
+        drawArcHandles(
+          canvas,
+          selectionMove.value ? null : arcHandles.value,
+          arcDrag.value,
+          position.value.scale,
+        );
       } catch (error) {
         scheduleOnRN(reportError, describeError("drawSelection", error));
       }
