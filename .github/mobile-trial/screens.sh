@@ -24,8 +24,8 @@ size=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
 w=${size%x*}; h=${size#*x}
 w=${w:-1920}; h=${h:-1920}
 p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
-# a point of the gallery's page (1000 units wide, below a toolbar of ~9% of the width)
-g() { echo $(( w * $1 / 1000 )) $(( w * 9 / 100 + w * $2 / 1000 )); }
+# a point of the gallery's page (1000 units wide, below a toolbar of ~15% of the width)
+g() { echo $(( w * $1 / 1000 )) $(( w * 15 / 100 + w * $2 / 1000 )); }
 
 # the remote shell would glob the `?` and run the `&` of the link, so it is quoted for it too
 for part in 1 2 3; do
@@ -46,10 +46,10 @@ shot 05-select-tap
 adb shell input stylus swipe $(g 120 75) $(g 120 330) 600
 sleep 1
 shot 05-select-moved
-adb shell input stylus swipe $(g 10 10) $(g 470 250) 600
+adb shell input stylus swipe $(g 10 20) $(g 470 250) 600
 sleep 1
 shot 05-select-box
-adb shell input tap $(g 950 550)
+adb shell input tap $(g 950 450)
 sleep 1
 shot 05-select-cleared
 
