@@ -14,6 +14,9 @@ export default defineConfig({
       "excalidraw-lasso": fileURLToPath(
         new URL("../../packages/excalidraw/lasso/utils.ts", import.meta.url),
       ),
+      "excalidraw-snapping": fileURLToPath(
+        new URL("../../packages/excalidraw/snapping.ts", import.meta.url),
+      ),
     },
   },
   test: { environment: "node" },

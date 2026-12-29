@@ -83,6 +83,8 @@ type Props = {
   onUndo: (() => void) | null;
   onRedo: (() => void) | null;
   onToggleTests: () => void;
+  /** the app's menu (settings and commands) */
+  onOpenMenu: () => void;
   /** a photo to add, from Android's photo picker or the camera */
   onAddPicture: (source: PictureSource) => void;
   /** a web page to embed, as a link card */
@@ -103,6 +105,7 @@ export const Toolbar = ({
   onUndo,
   onRedo,
   onToggleTests,
+  onOpenMenu,
   onDragShape,
   onAddPicture,
   onAddEmbed,
@@ -374,6 +377,7 @@ export const Toolbar = ({
           {status === "saving" && "Saving…"}
         </Text>
         <Button label="Test" onPress={onToggleTests} />
+        <Button label="Menu" onPress={onOpenMenu} />
       </View>
     </View>
   );

@@ -12,8 +12,8 @@ import { loadFonts } from "./render/loadFonts";
 import { getUI, ThemeContext } from "./theme";
 import { getNotes } from "./storage/getNotes";
 import { openLastNote } from "./storage/lastNote";
+import { loadSettings } from "./settings";
 
-import type { NoteSession } from "./storage/notes";
 import type { Theme } from "./theme";
 
 /** before any text is drawn or measured */
@@ -28,11 +28,13 @@ const getFonts = () => {
 
 const load = async () => {
   await getFonts();
-  return openLastNote(await getNotes(), {
+  const notes = await getNotes();
+  const note = await openLastNote(notes, {
     x: 0,
     y: 0,
     width: PAGE_WIDTH,
   });
+  return { note, notes, settings: await loadSettings(notes) };
 };
 
 type DemoScene = {
@@ -43,7 +45,10 @@ type DemoScene = {
 };
 
 export const App = () => {
-  const [note, setNote] = useState<NoteSession | null>(null);
+  const [opened, setOpened] = useState<Awaited<ReturnType<typeof load>> | null>(
+    null,
+  );
+  const note = opened?.note;
   const [demo, setDemo] = useState<DemoScene | null>(null);
   const systemTheme = useColorScheme() === "dark" ? THEME.DARK : THEME.LIGHT;
   const theme = demo?.theme ?? systemTheme;
@@ -52,7 +57,7 @@ export const App = () => {
 
   const open = () => {
     setError(null);
-    load().then(setNote, (reason) => setError(logError(reason)));
+    load().then(setOpened, (reason) => setError(logError(reason)));
   };
 
   // a link to a demo shows it instead of the notes, which stay untouched
@@ -97,7 +102,13 @@ export const App = () => {
           />
         ) : (
           // nothing to write on until what's written can be saved
-          note && <Editor note={note} />
+          opened && (
+            <Editor
+              note={opened.note}
+              settings={opened.settings}
+              settingsStore={opened.notes}
+            />
+          )
         )}
       </ThemeContext.Provider>
     );

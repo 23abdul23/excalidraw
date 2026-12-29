@@ -7,6 +7,7 @@ const repo = path.resolve(__dirname, "../..");
 const config = getDefaultConfig(__dirname);
 const RESTORE = path.join(repo, "packages/excalidraw/data/restore.ts");
 const LASSO = path.join(repo, "packages/excalidraw/lasso/utils.ts");
+const SNAPPING = path.join(repo, "packages/excalidraw/snapping.ts");
 
 config.watchFolders = [
   path.join(repo, "packages"),
@@ -26,6 +27,9 @@ config.resolver.resolveRequest = (context, name, platform) => {
   }
   if (name === "excalidraw-lasso") {
     return { type: "sourceFile", filePath: LASSO };
+  }
+  if (name === "excalidraw-snapping") {
+    return { type: "sourceFile", filePath: SNAPPING };
   }
   // the engine's `exports` map subpaths to .js names, while the files are .ts
   const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);

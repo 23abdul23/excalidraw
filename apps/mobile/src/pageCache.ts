@@ -2,9 +2,11 @@ import { PixelRatio } from "react-native";
 import { ClipOp, FilterMode, MipmapMode, Skia } from "react-native-skia";
 
 import { getBandsBetween, getBandsToCache, HOME } from "./bands";
+import { drawGrid } from "./grid";
 
 import type { PagePosition } from "../modules/pen";
 import type { Bounds } from "./bands";
+import type { GRID_COLORS } from "./grid";
 import type {
   SkCanvas,
   SkImage,
@@ -64,6 +66,8 @@ const drawStrokes = (
   strokes: Iterable<PageItem>,
   /** the paper's colour if the layer is drawn from scratch */
   paper: string | null,
+  /** drawn on the paper (V01) */
+  grid: typeof GRID_COLORS | null = null,
 ) => {
   const canvas = surface.getCanvas();
   canvas.save();
@@ -75,6 +79,14 @@ const drawStrokes = (
   canvas.translate(-bounds.left, -bounds.top);
   if (paper) {
     canvas.drawColor(Skia.Color(paper));
+    if (grid) {
+      drawGrid(
+        canvas,
+        bounds,
+        surface.width() / (bounds.right - bounds.left) / DENSITY,
+        grid,
+      );
+    }
   }
   for (const { picture } of strokes) {
     canvas.drawPicture(picture);
@@ -125,6 +137,17 @@ export class PageCache {
     private paper = LIGHT_PAGE.paper,
   ) {}
 
+  private grid: typeof GRID_COLORS | null = null;
+
+  /** Draws everything again on this paper, with this grid or none. */
+  setBackground(paper: string, grid: typeof GRID_COLORS | null) {
+    if (paper !== this.paper || grid !== this.grid) {
+      this.paper = paper;
+      this.grid = grid;
+      this.redraw([...this.bands.keys()]);
+    }
+  }
+
   setView(view: PageView) {
     const { content } = this.view;
     this.view = view;
@@ -136,7 +159,7 @@ export class PageCache {
       const { left, right } = view.content;
       for (const [band, layer] of this.bands) {
         const moved = { ...layer, bounds: { ...layer.bounds, left, right } };
-        drawStrokes(moved, this.getStrokesOf(band), this.paper);
+        drawStrokes(moved, this.getStrokesOf(band), this.paper, this.grid);
         this.bands.set(band, moved);
       }
       this.publish();
@@ -206,7 +229,7 @@ export class PageCache {
     for (const band of bands) {
       const layer = this.bands.get(band);
       if (layer) {
-        drawStrokes(layer, this.getStrokesOf(band), this.paper);
+        drawStrokes(layer, this.getStrokesOf(band), this.paper, this.grid);
       }
     }
     if (this.detail) {
@@ -214,6 +237,7 @@ export class PageCache {
         this.detail,
         this.getStrokesIn(this.detail.bounds),
         this.paper,
+        this.grid,
       );
     }
     this.publish();
@@ -305,7 +329,7 @@ export class PageCache {
         bottom: (band + 1) * BAND_HEIGHT,
       },
     };
-    drawStrokes(layer, this.getStrokesOf(band), this.paper);
+    drawStrokes(layer, this.getStrokesOf(band), this.paper, this.grid);
     this.bands.set(band, layer);
     this.publish();
   }
@@ -340,7 +364,7 @@ export class PageCache {
         bottom: top + height / DENSITY / scale,
       },
     };
-    drawStrokes(layer, this.getStrokesIn(layer.bounds), this.paper);
+    drawStrokes(layer, this.getStrokesIn(layer.bounds), this.paper, this.grid);
     this.spareDetailSurface = this.detail?.surface ?? null;
     this.detail = layer;
     this.publish();

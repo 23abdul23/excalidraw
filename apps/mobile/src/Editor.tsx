@@ -114,6 +114,10 @@ import {
 } from "./zoom";
 import { moveSelected, transformSelected } from "./transform";
 import { getPressure, setPressure } from "./style";
+import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
+import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
+import { useSettings } from "./settings";
+import { MainMenu } from "./MainMenu";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -136,6 +140,9 @@ import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
+import type { Settings, SettingsStore } from "./settings";
+import type { SnapTargets } from "./snapping";
+import type { MainMenuItem } from "./MainMenu";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
 
@@ -163,9 +170,15 @@ const WARNINGS: Partial<Record<SaveStatus, string>> = {
 export const Editor = ({
   note,
   startTool = "pen",
+  settings: savedSettings,
+  settingsStore,
 }: {
   note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile">;
   startTool?: Tool["kind"];
+  /** as stored; the defaults if not given */
+  settings?: Settings;
+  /** where changed settings are saved; none for a demo */
+  settingsStore?: SettingsStore;
 }) => {
   // Kept while the note is open: drawing everything again would cost time.
   // shortcut: a change of the system's theme shows when a note opens next.
@@ -190,6 +203,13 @@ export const Editor = ({
     style: DEFAULT_ITEM_STYLE,
   });
   const [isTesting, setIsTesting] = useState(false);
+  const [settings, changeSettings] = useSettings(savedSettings, settingsStore);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  /** V01: what is drawn or moved snaps to it; 0 without the grid */
+  const gridSize = useSharedValue(0);
+  /** V02: what a move snaps to, from when it starts */
+  const snapTargets = useSharedValue<SnapTargets | null>(null);
+  const snapLines = useSharedValue<number[]>([]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageRef = useRef<ComponentRef<typeof View>>(null);
   // where the page view is in the window, for drags out of the toolbar
@@ -293,6 +313,19 @@ export const Editor = ({
   useEffect(() => {
     cache.setView({ ...size, page, content });
   }, [cache, size, page, content]);
+
+  useEffect(() => {
+    gridSize.value = settings.isGrid ? GRID_SIZE : 0;
+    cache.setBackground(
+      colors.paper,
+      settings.isGrid
+        ? {
+            bold: toShown(GRID_COLORS.bold, theme),
+            regular: toShown(GRID_COLORS.regular, theme),
+          }
+        : null,
+    );
+  }, [cache, colors, theme, gridSize, settings.isGrid]);
 
   const show = (added: PageItem[]) => {
     cache.add(added);
@@ -886,18 +919,38 @@ export const Editor = ({
         },
       ];
 
+  const mainMenuItems: MainMenuItem[] = [
+    {
+      label: "Grid",
+      isOn: settings.isGrid,
+      onPress: () => changeSettings({ isGrid: !settings.isGrid }),
+    },
+    {
+      label: "Snap to objects",
+      isOn: settings.isSnapping,
+      onPress: () => changeSettings({ isSnapping: !settings.isSnapping }),
+    },
+  ];
+
   /** ids of the elements that the selection shows while they're moved */
   const hidden = useRef<string[]>([]);
 
   // the selection draws them while they move, the arrows bound to them
   // aren't shown until they're moved
   const hideMoved = useStable(() => {
-    hidden.current = moveSelected(
-      getShownElements(),
-      selectedIds.current,
-      1,
-      0,
-    ).map(({ id }) => id);
+    const elements = getShownElements();
+    hidden.current = moveSelected(elements, selectedIds.current, 1, 0).map(
+      ({ id }) => id,
+    );
+    snapTargets.value = settings.isSnapping
+      ? getSnapTargets(
+          elements,
+          getSelected(),
+          new Set([...hidden.current, ...selectedIds.current]),
+          editor.getElementsMap(),
+          { ...position.value, ...size },
+        )
+      : null;
     const items = hidden.current.flatMap((id) => {
       const old = shown.current.get(id);
       shown.current.delete(id);
@@ -949,6 +1002,7 @@ export const Editor = ({
           ?.catch(reportError);
       }
       selectionMove.value = null;
+      snapLines.value = [];
       // a tap in the selection selects what is there
       if (isTap && !isCanceled && handle === "move") {
         onSelect(start, start, false, isSideButton);
@@ -1098,8 +1152,8 @@ export const Editor = ({
             const { draft, end } = lineStep(
               old,
               phase,
-              x,
-              y,
+              snapToGrid(x, gridSize.value),
+              snapToGrid(y, gridSize.value),
               TAP_SLOP / position.value.scale,
               shapeColor.value,
               linear === "line",
@@ -1118,13 +1172,16 @@ export const Editor = ({
         const kind = shapeKind.value;
         if (kind && phase !== "longpress") {
           const draft = shapeDraft.value;
+          // (where the grid is on, corners go on it)
+          const gx = snapToGrid(x, gridSize.value);
+          const gy = snapToGrid(y, gridSize.value);
           if (phase === "down" && !isFinger) {
             shapeDraft.value = {
               kind,
-              x0: x,
-              y0: y,
-              x1: x,
-              y1: y,
+              x0: gx,
+              y0: gy,
+              x1: gx,
+              y1: gy,
               // (a sticky note is square, as on the website)
               keepRatio: kind === "stickynote" || keepRatio.value,
               fromCenter: fromCenter.value,
@@ -1132,10 +1189,10 @@ export const Editor = ({
               isDone: false,
             };
           } else if (draft && !draft.isDone && phase === "move") {
-            shapeDraft.value = { ...draft, x1: x, y1: y };
+            shapeDraft.value = { ...draft, x1: gx, y1: gy };
           } else if (draft && !draft.isDone && phase === "up") {
-            shapeDraft.value = { ...draft, x1: x, y1: y, isDone: true };
-            scheduleOnRN(addShape, kind, draft.x0, draft.y0, x, y);
+            shapeDraft.value = { ...draft, x1: gx, y1: gy, isDone: true };
+            scheduleOnRN(addShape, kind, draft.x0, draft.y0, gx, gy);
           } else if (phase === "cancel") {
             shapeDraft.value = null;
           }
@@ -1180,7 +1237,21 @@ export const Editor = ({
             loop: isBox.value ? null : [x, y],
           };
         } else if (move && phase !== "tap") {
-          const point = phase === "cancel" ? move.start : { x, y };
+          const snapped =
+            phase === "cancel"
+              ? null
+              : snapMove(
+                  move.handle,
+                  move.start,
+                  move.frame,
+                  x,
+                  y,
+                  gridSize.value,
+                  snapTargets.value,
+                  scale,
+                );
+          const point = snapped ? snapped.point : move.start;
+          snapLines.value = snapped && phase === "move" ? snapped.lines : [];
           selectionMove.value = { ...move, point };
           if (phase !== "move") {
             // it goes once JavaScript has changed them
@@ -1260,6 +1331,7 @@ export const Editor = ({
           position.value.scale,
           selectionMove.value,
         );
+        drawSnapLines(canvas, snapLines.value, position.value.scale);
       } catch (error) {
         scheduleOnRN(reportError, describeError("drawSelection", error));
       }
@@ -1282,6 +1354,7 @@ export const Editor = ({
           onUndo={editor.canUndo ? () => editor.undo() : null}
           onRedo={editor.canRedo ? () => editor.redo() : null}
           onToggleTests={() => setIsTesting(!isTesting)}
+          onOpenMenu={() => setIsMenuOpen(true)}
           onDragShape={dragShape}
           onAddPicture={addPicture}
           onAddEmbed={askForLink}
@@ -1409,6 +1482,12 @@ export const Editor = ({
               view={size}
               items={menuItems}
               onClose={() => setMenuAt(null)}
+            />
+          )}
+          {isMenuOpen && (
+            <MainMenu
+              items={mainMenuItems}
+              onClose={() => setIsMenuOpen(false)}
             />
           )}
           {isTesting && (

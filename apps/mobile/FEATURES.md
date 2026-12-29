@@ -104,8 +104,8 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 - [ ] L04 Minimap: tap or drag on it to move
 - [ ] L03 Search in the canvas: search field; tap a result to zoom to it
-- [ ] V01 Grid, snapping to it: toggle in the menu
-- [ ] V02 Snapping to objects and midpoints: toggles
+- [x] V01 Grid, snapping to it: toggle in the menu. "Grid" in the new Menu (toolbar, right): the website's grid (lines every 20, bold every 100, its colours, the thin ones dashed and hidden when they'd be under 10 px apart) drawn on the paper under the drawing; shapes, lines and arrows put their points on it, a move puts the selection's top left corner on it, a resize puts the pen on it (turning doesn't snap; the pen's ink never snaps, as on the website). Kept on this device (a new settings table), as the website keeps it in the browser
+- [x] V02 Snapping to objects and midpoints: toggles. "Snap to objects" in the Menu: a move snaps the selection's corners and centre to those of the other elements in view, within the website's 8 px (its own `getReferenceSnapPoints` and `getElementsCorners`, through the `excalidraw-snapping` alias, computed once at pen-down; the snapping itself runs on the UI thread), before the grid; red snap lines with crosses show while it moves. Not built: the website's gap snapping (equal spacing), snapping while resizing or drawing new shapes. Kept on this device
 - [ ] V03 Zen mode: toggle
 - [ ] V04 View mode (read only): toggle
 - [ ] V06 Canvas background colour: swatches in the menu

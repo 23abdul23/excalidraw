@@ -27,6 +27,9 @@ export type StoredFile = { mimeType: string; bytes: Uint8Array };
 /** where the page is in the drawing; it has no height, as it grows */
 export type NotePage = { x: number; y: number; width: number };
 
+/** the appState of a note; only keys of the website's appState */
+export type NoteAppState = { viewBackgroundColor?: string };
+
 export type NoteInfo = {
   id: string;
   title: string;
@@ -57,6 +60,11 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS files (
     id TEXT PRIMARY KEY, mimeType TEXT NOT NULL,
     createdAt INTEGER NOT NULL, bytes BLOB NOT NULL
+  ) STRICT;
+
+  -- the app's preferences on this device, as JSON values
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL
   ) STRICT;
 `;
 
@@ -218,8 +226,12 @@ export const openNotes = async (db: Database) => {
     /** The note with its elements, bottom to top, without the deleted ones. */
     openNote: (id: string) =>
       enqueue(async () => {
-        const [note] = await db.getAllAsync<{ title: string; page: string }>(
-          `SELECT title, page FROM notes WHERE id = ? AND ${IS_AVAILABLE}`,
+        const [note] = await db.getAllAsync<{
+          title: string;
+          page: string;
+          appState: string | null;
+        }>(
+          `SELECT title, page, appState FROM notes WHERE id = ? AND ${IS_AVAILABLE}`,
           [id, getBinLimit()],
         );
         if (!note) {
@@ -238,6 +250,19 @@ export const openNotes = async (db: Database) => {
           elements: orderByFractionalIndex(
             elements,
           ) as readonly StoredElement[],
+          /** the website's appState keys that the note keeps, such as
+           * `viewBackgroundColor` */
+          appState: JSON.parse(note.appState ?? "{}") as NoteAppState,
+
+          /** Saves these appState keys; the others stay as they are. */
+          saveAppState: (changed: NoteAppState) =>
+            enqueue(() =>
+              changeNote(
+                id,
+                "appState = json_patch(coalesce(appState, '{}'), ?)",
+                JSON.stringify(changed),
+              ),
+            ),
 
           /** an image of the note, or null if it isn't stored */
           getFile: (fileId: string) =>
@@ -304,6 +329,27 @@ export const openNotes = async (db: Database) => {
 
     restoreFromBin: (id: string) =>
       enqueue(() => changeNote(id, "deletedAt = NULL")),
+
+    /** the preferences of this device, by key */
+    getSettings: () =>
+      enqueue(() =>
+        db.getAllAsync<{ key: string; value: string }>(
+          "SELECT key, value FROM settings",
+          [],
+        ),
+      ).then((rows) =>
+        Object.fromEntries(
+          rows.map(({ key, value }) => [key, JSON.parse(value)]),
+        ),
+      ) as Promise<Record<string, unknown>>,
+
+    setSetting: (key: string, value: unknown) =>
+      enqueue(() =>
+        db.runAsync(
+          "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
+          [key, JSON.stringify(value)],
+        ),
+      ).then(() => undefined),
   };
 };
 

@@ -33,3 +33,38 @@ declare module "excalidraw-lasso" {
     mode?: "contain" | "overlap";
   }) => { selectedElementIds: string[] };
 }
+
+// `packages/excalidraw/snapping.ts`, the website's snap points, likewise.
+declare module "excalidraw-snapping" {
+  import type {
+    ElementsMap,
+    NonDeletedExcalidrawElement,
+  } from "@excalidraw/element/types";
+  import type { GlobalPoint } from "@excalidraw/math/types";
+
+  type View = {
+    width: number;
+    height: number;
+    zoom: { value: number };
+    offsetLeft: number;
+    offsetTop: number;
+    scrollX: number;
+    scrollY: number;
+  };
+
+  /** the corners and centres of the visible elements not selected */
+  export const getReferenceSnapPoints: (
+    elements: readonly NonDeletedExcalidrawElement[],
+    selectedElements: readonly NonDeletedExcalidrawElement[],
+    appState: View,
+    elementsMap: ElementsMap,
+  ) => GlobalPoint[];
+
+  export const getElementsCorners: (
+    elements: readonly NonDeletedExcalidrawElement[],
+    elementsMap: ElementsMap,
+  ) => GlobalPoint[];
+
+  /** in page units */
+  export const getSnapDistance: (zoom: number) => number;
+}
