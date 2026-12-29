@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "./Button";
+import { t } from "./i18n";
 import { useUI } from "./theme";
 
 import type { StatKey, Stats } from "./stats";
@@ -34,7 +35,7 @@ export const StatsPanel = ({
       style={[styles.panel, { backgroundColor: ui.bar }]}
       accessibilityLabel="Stats"
     >
-      <Text style={[styles.title, { color: ui.text }]}>Stats</Text>
+      <Text style={[styles.title, { color: ui.text }]}>{t("Stats")}</Text>
       <Text style={[styles.text, { color: ui.muted }]}>
         {elementCount === 1 ? "1 element" : `${elementCount} elements`}
         {stats ? " selected" : " in the note"}

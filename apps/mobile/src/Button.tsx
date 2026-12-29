@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 
+import { t } from "./i18n";
 import { watchForPen } from "./penActivity";
 import { useUI } from "./theme";
 
@@ -23,11 +24,13 @@ export const Button = ({
   children?: ReactNode;
 }) => {
   const isPalm = useRef<(() => boolean) | null>(null);
+  // V14: in Android's language, where the website has the text
+  const text = t(label);
   const ui = useUI();
   return (
     <Pressable
       accessibilityRole={isSelected === undefined ? "button" : "radio"}
-      accessibilityLabel={label}
+      accessibilityLabel={text}
       accessibilityState={{ checked: isSelected, disabled: isDisabled }}
       disabled={isDisabled}
       onPressIn={() => (isPalm.current = watchForPen())}
@@ -51,7 +54,7 @@ export const Button = ({
       ]}
     >
       {children ?? (
-        <Text style={[styles.text, { color: ui.text }]}>{label}</Text>
+        <Text style={[styles.text, { color: ui.text }]}>{text}</Text>
       )}
     </Pressable>
   );

@@ -6,6 +6,7 @@ import { useContext, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
+import { t } from "./i18n";
 import { ColorSheet } from "./ColorSheet";
 import { ThemeContext, toShown, useUI } from "./theme";
 
@@ -29,7 +30,9 @@ export const CanvasColors = ({
   const isOther = !DEFAULT_CANVAS_BACKGROUND_PICKS.includes(color);
   return (
     <View style={styles.column}>
-      <Text style={[styles.title, { color: ui.text }]}>Canvas colour</Text>
+      <Text style={[styles.title, { color: ui.text }]}>
+        {t("Canvas colour")}
+      </Text>
       <View style={styles.row} accessibilityRole="radiogroup">
         {DEFAULT_CANVAS_BACKGROUND_PICKS.map((each) => (
           <Button

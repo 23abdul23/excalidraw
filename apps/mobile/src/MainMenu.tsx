@@ -8,6 +8,7 @@ import {
 } from "react-native";
 
 import { Button } from "./Button";
+import { t } from "./i18n";
 import { useUI } from "./theme";
 
 import type { ReactNode } from "react";
@@ -45,7 +46,7 @@ export const MainMenu = ({
           style={[styles.sheet, { backgroundColor: ui.bar }]}
           contentContainerStyle={styles.content}
         >
-          <Text style={[styles.title, { color: ui.text }]}>Menu</Text>
+          <Text style={[styles.title, { color: ui.text }]}>{t("Menu")}</Text>
           {items.map(({ label, onPress, isOn, keepsOpen }) => (
             <Button
               key={label}
@@ -59,7 +60,9 @@ export const MainMenu = ({
               }}
             >
               <View style={styles.item}>
-                <Text style={[styles.text, { color: ui.text }]}>{label}</Text>
+                <Text style={[styles.text, { color: ui.text }]}>
+                  {t(label)}
+                </Text>
                 {isOn !== undefined && (
                   <Text style={[styles.text, { color: ui.muted }]}>
                     {isOn ? "On" : "Off"}
