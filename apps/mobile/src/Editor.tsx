@@ -134,6 +134,7 @@ import { HelpSheet } from "./HelpSheet";
 import { getKeyCommand, KEYS_HELP } from "./keys";
 import { search } from "./search";
 import { SearchPanel } from "./SearchPanel";
+import { Minimap } from "./Minimap";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -1167,6 +1168,11 @@ export const Editor = ({
       isOn: settings.hasToolHints,
       onPress: () => changeSettings({ hasToolHints: !settings.hasToolHints }),
     },
+    {
+      label: "Minimap",
+      isOn: settings.hasMinimap,
+      onPress: () => changeSettings({ hasMinimap: !settings.hasMinimap }),
+    },
     { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
     { label: "Search", onPress: () => setIsSearching(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
@@ -1808,6 +1814,22 @@ export const Editor = ({
               view={size}
               items={menuItems}
               onClose={() => setMenuAt(null)}
+            />
+          )}
+          {settings.hasMinimap && !isZen && size.width > 0 && (
+            <Minimap
+              items={[...shown.current.values()].map(({ item }) => item)}
+              around={HOME}
+              position={position}
+              view={size}
+              paper={colors.paper}
+              onShow={(x, y) =>
+                showPosition({
+                  x: size.width / 2 - x * position.value.scale,
+                  y: size.height / 2 - y * position.value.scale,
+                  scale: position.value.scale,
+                })
+              }
             />
           )}
           {isSearching && !isZen && (

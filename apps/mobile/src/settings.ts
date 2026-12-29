@@ -12,12 +12,15 @@ export type Settings = {
   isSnapping: boolean;
   /** V08: a short hint about the current tool at the top */
   hasToolHints: boolean;
+  /** L04: the minimap at the bottom right */
+  hasMinimap: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   isGrid: false,
   isSnapping: false,
   hasToolHints: true,
+  hasMinimap: false,
 };
 
 export type SettingsStore = Pick<Notes, "getSettings" | "setSetting">;
