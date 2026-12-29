@@ -19,7 +19,7 @@ export const isShape = (kind: Tool["kind"]): kind is ShapeKind =>
   SHAPES.some((shape) => shape.kind === kind);
 
 export type Tool = Pen & {
-  kind: "pen" | "eraser" | "select" | "hand" | ShapeKind;
+  kind: "pen" | "eraser" | "select" | "hand" | "line" | ShapeKind;
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
   /** resizing keeps the width to height ratio (Shift on the website) */
@@ -51,11 +51,11 @@ export const Toolbar = ({
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
-  // choosing a color or a width is for writing, or drawing shapes
+  // choosing a color or a width is for writing, or drawing shapes and lines
   const choose = (change: Partial<Tool>) =>
     onToolChange({
       ...tool,
-      kind: isShape(tool.kind) ? tool.kind : "pen",
+      kind: isShape(tool.kind) || tool.kind === "line" ? tool.kind : "pen",
       ...change,
     });
   return (
@@ -89,6 +89,11 @@ export const Toolbar = ({
             onPress={() => choose({ kind })}
           />
         ))}
+        <Button
+          label="Line"
+          isSelected={tool.kind === "line"}
+          onPress={() => choose({ kind: "line" })}
+        />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (
         <View style={styles.group}>

@@ -26,7 +26,8 @@ import { PenView } from "../modules/pen";
 import { reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
-import { drawDraft } from "./render/drawDraft";
+import { drawDraft, drawLineDraft } from "./render/drawDraft";
+import { lineStep, lineToElement } from "./lines";
 import { shapeToElement } from "./shapes";
 import { decodeImage } from "./render/images";
 import {
@@ -87,6 +88,7 @@ import type { MenuItem } from "./ContextMenu";
 import type { Layer, PageItem } from "./pageCache";
 import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
 import type { ShapeDraft } from "./render/drawDraft";
+import type { LineDraft, LineEnd } from "./lines";
 import type { ShapeKind } from "./shapes";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
@@ -162,6 +164,10 @@ export const Editor = ({
   const shapeKind = useSharedValue<ShapeKind | null>(null);
   const shapeColor = useSharedValue("");
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
+  const isLine = useSharedValue(false);
+  const lineDraft = useSharedValue<LineDraft | null>(null);
+  /** a line of several points is being drawn: "Done" ends it */
+  const [isLineOpen, setIsLineOpen] = useState(false);
   const fromCenter = useSharedValue(false);
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
@@ -372,7 +378,29 @@ export const Editor = ({
       }),
   );
 
+  const addLine = useStable((end: LineEnd) => {
+    editor.add(lineToElement(end, tool.color)).catch(reportError);
+    // drawn by now
+    if (lineDraft.value?.isDone) {
+      lineDraft.value = null;
+    }
+  });
+
+  /** Makes the line of several points being drawn, if it has 2 or more. */
+  const finishLine = () => {
+    const draft = lineDraft.value;
+    lineDraft.value = null;
+    setIsLineOpen(false);
+    if (draft && !draft.isDone && draft.points.length >= 4) {
+      addLine({ points: draft.points, isClosed: false });
+    }
+  };
+
   const changeTool = (newTool: Tool) => {
+    if (newTool.kind !== tool.kind) {
+      finishLine();
+    }
+    isLine.value = newTool.kind === "line";
     keepRatio.value = newTool.keepRatio;
     isBox.value = newTool.isBox;
     fromCenter.value = newTool.fromCenter;
@@ -630,6 +658,28 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
+        if (isLine.value && phase !== "longpress") {
+          if (phase !== "tap" && !isFinger) {
+            const old = lineDraft.value;
+            const { draft, end } = lineStep(
+              old,
+              phase,
+              x,
+              y,
+              TAP_SLOP / position.value.scale,
+              shapeColor.value,
+            );
+            lineDraft.value = draft;
+            const isOpen = !!draft?.isMulti && !draft.isDone;
+            if (isOpen !== (!!old?.isMulti && !old.isDone)) {
+              scheduleOnRN(setIsLineOpen, isOpen);
+            }
+            if (end) {
+              scheduleOnRN(addLine, end);
+            }
+          }
+          return;
+        }
         const kind = shapeKind.value;
         if (kind && phase !== "longpress") {
           const draft = shapeDraft.value;
@@ -751,6 +801,7 @@ export const Editor = ({
           colors,
         });
         drawDraft(canvas, shapeDraft.value);
+        drawLineDraft(canvas, lineDraft.value, position.value.scale);
         drawSelection(
           canvas,
           selectionBoxes.value,
@@ -798,7 +849,9 @@ export const Editor = ({
             inkColor={toShown(tool.color, theme)}
             eraser={tool.kind === "eraser"}
             mode={
-              tool.kind === "select" || isShape(tool.kind)
+              tool.kind === "select" ||
+              tool.kind === "line" ||
+              isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"
                 ? "pan"
@@ -830,6 +883,11 @@ export const Editor = ({
           {!isContentVisible && (
             <View style={styles.backToContent}>
               <Button label="Scroll back to content" onPress={fit} />
+            </View>
+          )}
+          {isLineOpen && (
+            <View style={styles.done}>
+              <Button label="Done" onPress={finishLine} />
             </View>
           )}
           {hasSelection && (
@@ -902,6 +960,7 @@ const styles = StyleSheet.create({
   // (the ink of the pen must not go over the bar)
   page: { flex: 1, overflow: "hidden" },
   backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
+  done: { position: "absolute", bottom: 16, right: 16 },
   notice: {
     position: "absolute",
     top: 8,
