@@ -15,6 +15,7 @@ const SYSTEM_DESIGN = path.join(
   repo,
   "excalidraw-app/data/systemDesign/components.ts",
 );
+const CHARTS = path.join(repo, "packages/excalidraw/charts/index.ts");
 
 config.watchFolders = [
   path.join(repo, "packages"),
@@ -52,6 +53,9 @@ config.resolver.resolveRequest = (context, name, platform) => {
   }
   if (name === "excalidraw-system-design") {
     return { type: "sourceFile", filePath: SYSTEM_DESIGN };
+  }
+  if (name === "excalidraw-charts") {
+    return { type: "sourceFile", filePath: CHARTS };
   }
   // the engine's `exports` map subpaths to .js names, while the files are .ts
   const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);

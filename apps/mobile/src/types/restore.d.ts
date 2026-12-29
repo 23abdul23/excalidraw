@@ -151,3 +151,29 @@ declare module "excalidraw-system-design" {
     label: string,
   ) => readonly ExcalidrawElement[];
 }
+
+// `packages/excalidraw/charts/index.ts`, the website's charts, likewise.
+declare module "excalidraw-charts" {
+  import type {
+    ChartType,
+    NonDeletedExcalidrawElement,
+  } from "@excalidraw/element/types";
+
+  export type Spreadsheet = { title: string | null; labels: string[] | null };
+
+  export const tryParseSpreadsheet: (
+    text: string,
+  ) => { ok: false; reason: string } | { ok: true; data: Spreadsheet };
+
+  export const isSpreadsheetValidForChartType: (
+    spreadsheet: Spreadsheet | null,
+    chartType: ChartType,
+  ) => boolean;
+
+  export const renderSpreadsheet: (
+    chartType: ChartType,
+    spreadsheet: Spreadsheet,
+    x: number,
+    y: number,
+  ) => readonly NonDeletedExcalidrawElement[] | null;
+}

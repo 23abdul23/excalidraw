@@ -35,6 +35,9 @@ export default defineConfig({
       "excalidraw-encode": fileURLToPath(
         new URL("../../packages/excalidraw/data/encode.ts", import.meta.url),
       ),
+      "excalidraw-charts": fileURLToPath(
+        new URL("../../packages/excalidraw/charts/index.ts", import.meta.url),
+      ),
     },
   },
   test: { environment: "node" },

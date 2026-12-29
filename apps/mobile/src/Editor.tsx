@@ -106,6 +106,7 @@ import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getLockedAt, setLocked } from "./locks";
 import { duplicateSelected } from "./duplicate";
 import { cropImage, getCroppable, resetCrop } from "./crop";
+import { getChartChoices, toChart } from "./charts";
 import {
   dragArcSide,
   getArcHandles,
@@ -390,6 +391,11 @@ export const Editor = ({
     lockedIds?: Set<string>;
   } | null>(null);
   const [isArranging, setIsArranging] = useState(false);
+  /** O12: the charts that pasted numbers can make, offered where pasted */
+  const [choice, setChoice] = useState<{
+    at: { x: number; y: number };
+    items: MenuItem[];
+  } | null>(null);
   /** O10: the image being cropped: its handles crop it */
   const croppingId = useRef<string | null>(null);
   const [isCropping, setIsCropping] = useState(false);
@@ -1277,8 +1283,30 @@ export const Editor = ({
   };
 
   /** O08: what the clipboard holds, centred on a point of the page */
-  const paste = async (at: { x: number; y: number }) => {
+  const paste = async (at: { x: number; y: number }, isAsText = false) => {
     const pasted = parseClipboardText((await getClipboardText()) ?? "");
+    if ("text" in pasted && !isAsText) {
+      const charts = getChartChoices(pasted.text);
+      if (charts.length) {
+        setChoice({
+          at,
+          items: [
+            ...charts.map(({ type, label, spreadsheet }) => ({
+              label,
+              onPress: () =>
+                addPasted(placePasted(toChart(type, spreadsheet), at)).catch(
+                  reportError,
+                ),
+            })),
+            {
+              label: "Paste as text",
+              onPress: () => paste(at, true).catch(reportError),
+            },
+          ],
+        });
+        return;
+      }
+    }
     if ("text" in pasted) {
       const text = textToElement(pasted.text, at, tool.color);
       if (!text) {
@@ -1293,7 +1321,14 @@ export const Editor = ({
     for (const [fileId, file] of pasted.files) {
       await note.saveFile(fileId, file);
     }
-    const { added, skipped } = placePasted(pasted.elements, at);
+    await addPasted(placePasted(pasted.elements, at));
+  };
+
+  /** O08: pasted elements on top, selected */
+  const addPasted = async ({
+    added,
+    skipped,
+  }: ReturnType<typeof placePasted>) => {
     if (skipped) {
       showHint(
         `${skipped} pasted ${
@@ -2288,6 +2323,17 @@ export const Editor = ({
                 editor.transform(changed)?.catch(reportError)
               }
               onClose={() => setIsArranging(false)}
+            />
+          )}
+          {choice && (
+            <ContextMenu
+              at={{
+                x: position.value.x + choice.at.x * position.value.scale,
+                y: position.value.y + choice.at.y * position.value.scale,
+              }}
+              view={size}
+              items={choice.items}
+              onClose={() => setChoice(null)}
             />
           )}
           {menuAt && (
