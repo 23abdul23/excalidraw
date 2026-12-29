@@ -106,6 +106,8 @@ const KEYS: Record<string, string> = {
   "System design mode": "systemDesign.mode",
   Lasso: "toolBar.lasso",
   "Copy text": "labels.copyText",
+  Link: "labels.link.label",
+  "Copy link to element": "labels.copyElementLink",
   "Font family": "labels.fontFamily",
   "Font size": "labels.fontSize",
   "Text align": "labels.textAlign",

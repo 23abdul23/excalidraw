@@ -33,6 +33,7 @@ import {
   THEME,
 } from "@excalidraw/common";
 import {
+  getElementAbsoluteCoords,
   getFrameLikeTitle,
   isBoundToContainer,
   isFrameLikeElement,
@@ -217,6 +218,15 @@ import { HelpSheet } from "./HelpSheet";
 import { AboutSheet } from "./AboutSheet";
 import { TextButton } from "./TextSheet";
 import { getCopiedText, getTextStyle, setTextStyle } from "./textStyle";
+import {
+  drawBadges,
+  getBadgeAt,
+  getLinkedId,
+  isWebLink,
+  toElementLink,
+  toLink,
+} from "./links";
+
 import { getKeyCommand, KEYS_HELP } from "./keys";
 import { search } from "./search";
 import { SearchPanel } from "./SearchPanel";
@@ -226,6 +236,8 @@ import { MovableBar } from "./MovableBar";
 import { toEdge } from "./bars";
 import { offsetRepeat, placeComponent } from "./systemDesign";
 import { getComponentPicture } from "./render/componentPreview";
+
+import type { LinkBadge } from "./links";
 
 import type { ArcDrag, ArcHandles } from "./render/drawArcHandles";
 
@@ -387,6 +399,8 @@ export const Editor = ({
   } | null>(null);
   /** SD09: in the System Design mode with "pen only", fingers never select */
   const isPenOnly = useSharedValue(false);
+  /** L01, L02: where the links' badges are */
+  const linkBadges = useSharedValue<LinkBadge[]>([]);
   /** SD13: where the component bar is */
   const barEdge = toEdge(settings.componentBarEdge, "top");
   /** SD06: how many were placed in a row at the middle of this view */
@@ -451,6 +465,8 @@ export const Editor = ({
     text?: ExcalidrawTextElement;
     /** X06: the shape or arrow a new label is typed in */
     labelFor?: NonDeletedExcalidrawElement;
+    /** L01: the link of these elements, being changed */
+    linkFor?: string[];
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -660,7 +676,83 @@ export const Editor = ({
     checkContent();
   };
 
+  /** L01, L02: the badges of the links, but on what is selected (as on the
+   * website: its menu has them) */
+  const updateBadges = () => {
+    const map = editor.getElementsMap();
+    linkBadges.value = [...shown.current.values()].flatMap(({ element }) =>
+      element.link && !selectedIds.current.has(element.id)
+        ? [
+            {
+              id: element.id,
+              bounds: getElementAbsoluteCoords(element, map).slice(0, 4) as [
+                number,
+                number,
+                number,
+                number,
+              ],
+              angle: element.angle,
+              isElementLink: getLinkedId(element.link) !== null,
+            },
+          ]
+        : [],
+    );
+  };
+
+  /** L01, L02: a tap on a badge: shows the element linked to, or opens the
+   * web address in the browser once asked */
+  const openLink = useStable((id: string) => {
+    const link = editor.getElement(id)?.link;
+    if (!link) {
+      return;
+    }
+    const targetId = getLinkedId(link);
+    if (targetId !== null) {
+      const found = editor.getElement(targetId);
+      // (a label shows its shape)
+      const target = (found?.type === "text" && found.containerId) || targetId;
+      const item = shown.current.get(target)?.item;
+      if (!item) {
+        showHint("What this links to isn't in this note");
+        return;
+      }
+      showPosition(fitBounds(item.bounds, size, minScale, 1));
+      if (!isViewMode) {
+        changeTool({ ...tool, kind: "select" });
+        setSelection([target]);
+      }
+      return;
+    }
+    if (!isWebLink(link)) {
+      showHint("Only web addresses (http or https) open");
+      return;
+    }
+    Alert.alert("Open this link?", link, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Open",
+        onPress: () => Linking.openURL(link).catch(reportError),
+      },
+    ]);
+  });
+
+  /** L01: asks for the link of the selected elements */
+  const askForElementLink = () => {
+    finishText(true);
+    const ids = [...selectedIds.current];
+    const center = getViewCenter();
+    typed.current = editor.getElement(ids[0])?.link ?? "";
+    typingAt.current = {
+      x: center.x - 150 / position.value.scale,
+      y: center.y,
+      scale: position.value.scale,
+      linkFor: ids,
+    };
+    setTyping(typingAt.current);
+  };
+
   const checkContent = () => {
+    updateBadges();
     setIsEmpty(shown.current.size === 0);
     setIsContentVisible(
       shown.current.size === 0 ||
@@ -727,6 +819,7 @@ export const Editor = ({
     });
     selectedIds.current = new Set(elements.map(({ id }) => id));
     setHasSelection(elements.length > 0);
+    updateBadges();
     if (!elements.length) {
       setIsArranging(false);
     }
@@ -844,6 +937,24 @@ export const Editor = ({
       if (frame && isFrameLikeElement(frame) && name !== frame.name) {
         editor.transform([newElementWith(frame, { name })])?.catch(reportError);
       }
+      return;
+    }
+    if (at.linkFor) {
+      const link = toLink(typed.current);
+      if (link === null) {
+        showHint("Only web addresses (http or https) or links to elements");
+        return;
+      }
+      editor
+        .transform(
+          at.linkFor.flatMap((id) => {
+            const element = editor.getElement(id);
+            return element && (element.link ?? "") !== link
+              ? [newElementWith(element, { link: link || null })]
+              : [];
+          }),
+        )
+        ?.catch(reportError);
       return;
     }
     if (at.labelFor) {
@@ -1942,6 +2053,9 @@ export const Editor = ({
         ];
   };
 
+  const selectedLink = hasSelection
+    ? getSelected().find(({ link }) => link)
+    : undefined;
   const copiedText = hasSelection
     ? getCopiedText(getSelected(), editor.getElementsMap())
     : "";
@@ -1959,6 +2073,22 @@ export const Editor = ({
         { label: "Delete", onPress: deleteSelected },
         { label: "Duplicate", onPress: () => duplicate() },
         { label: "Lock", onPress: () => lock(selectedIds.current, true) },
+        // L01, L02
+        { label: "Link", onPress: askForElementLink },
+        ...(selectedLink
+          ? [{ label: "Open link", onPress: () => openLink(selectedLink.id) }]
+          : []),
+        ...(selectedIds.current.size === 1
+          ? [
+              {
+                label: "Copy link to element",
+                onPress: () =>
+                  setClipboardText(
+                    toElementLink([...selectedIds.current][0]),
+                  ).catch(reportError),
+              },
+            ]
+          : []),
         // X10 (Android shows that it was copied)
         ...(copiedText
           ? [
@@ -2382,6 +2512,18 @@ export const Editor = ({
           }
           return;
         }
+        if (phase === "tap") {
+          const linked = getBadgeAt(
+            linkBadges.value,
+            x,
+            y,
+            position.value.scale,
+          );
+          if (linked) {
+            scheduleOnRN(openLink, linked);
+            return;
+          }
+        }
         if (isTapTool.value && phase !== "longpress") {
           const down = tapDown.value;
           if (phase === "down") {
@@ -2714,6 +2856,7 @@ export const Editor = ({
           flowDrag.value,
           position.value.scale,
         );
+        drawBadges(canvas, linkBadges.value, position.value.scale);
         drawArcHandles(
           canvas,
           selectionMove.value ? null : arcHandles.value,
@@ -2865,8 +3008,12 @@ export const Editor = ({
                 (typing.text ?? typing.labelFor)?.strokeColor ?? tool.color,
                 theme,
               )}
-              name={typing.frame && getFrameLikeTitle(typing.frame)}
-              isLink={typing.isLink}
+              name={
+                typing.frame
+                  ? getFrameLikeTitle(typing.frame)
+                  : typing.linkFor && typed.current
+              }
+              isLink={typing.isLink || !!typing.linkFor}
               edit={
                 typing.text
                   ? {
