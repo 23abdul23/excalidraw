@@ -7,6 +7,7 @@ import Animated, {
 import { Button } from "./Button";
 import { ColorButton } from "./ColorSheet";
 import { StyleButton } from "./StylePanel";
+import { ShapeSwitch } from "./ShapeSwitch";
 import { placeBar } from "./selection";
 import { useUI } from "./theme";
 
@@ -31,6 +32,7 @@ export const SelectionBar = ({
   getStyle,
   onStyle,
   onArrange,
+  shapeSwitch,
 }: {
   boxes: SharedValue<SelectionBox[]>;
   position: SharedValue<PagePosition>;
@@ -48,6 +50,8 @@ export const SelectionBar = ({
   onStyle: ComponentProps<typeof StyleButton>["onChange"];
   /** opens the arrange commands */
   onArrange: () => void;
+  /** null if the selection can't switch shape */
+  shapeSwitch: ComponentProps<typeof ShapeSwitch> | null;
 }) => {
   const ui = useUI();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -93,6 +97,7 @@ export const SelectionBar = ({
           ),
       )}
       <StyleButton getValue={getStyle} onChange={onStyle} />
+      {shapeSwitch && <ShapeSwitch {...shapeSwitch} />}
       <Button label="Arrange" onPress={onArrange} />
       <Button label="Delete" onPress={onDelete} />
     </Animated.View>

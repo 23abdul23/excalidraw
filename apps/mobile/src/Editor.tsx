@@ -55,6 +55,7 @@ import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
 import { getColor, setColor, toAndroidColor } from "./colors";
 import { copyStyles, hasCopiedStyles, pasteStyles } from "./copyStyles";
+import { getSwitchedType, getSwitchTypes, switchShapes } from "./shapeSwitch";
 import {
   DEFAULT_ITEM_STYLE,
   getProperty,
@@ -157,6 +158,7 @@ import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
 import type { Tool } from "./Toolbar";
+import type { SwitchType } from "./shapeSwitch";
 import type { KeyPress } from "../modules/pen";
 import type { Settings, SettingsStore } from "./settings";
 import type { SnapTargets } from "./snapping";
@@ -1059,6 +1061,28 @@ export const Editor = ({
   const getSelected = () =>
     [...selectedIds.current].flatMap((id) => editor.getElement(id) ?? []);
 
+  // S12
+  const getShapeSwitch = () => {
+    const types = getSwitchTypes(getSelected());
+    return (
+      types && {
+        types,
+        type: getSwitchedType(getSelected()),
+        onSwitch: (type: SwitchType) =>
+          editor
+            .transform(
+              switchShapes(
+                getShownElements(),
+                selectedIds.current,
+                type,
+                position.value.scale,
+              ),
+            )
+            ?.catch(reportError),
+      }
+    );
+  };
+
   const deleteSelected = () => {
     editor.delete([...selectedIds.current])?.catch(reportError);
     setSelection([]);
@@ -1756,6 +1780,7 @@ export const Editor = ({
               view={size}
               onDelete={deleteSelected}
               onArrange={() => setIsArranging(true)}
+              shapeSwitch={getShapeSwitch()}
               hasPressure={getPressure(getSelected())}
               onPressure={(hasPressure) =>
                 editor
