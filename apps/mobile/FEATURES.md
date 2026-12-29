@@ -147,11 +147,11 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] SD06 Place by tap (at the visible centre, repeated taps offset) or by drag: pen or finger; preview under the pointer while dragging. A tap places it in the middle of the view, the next ones there shifted as the website shifts them (32 dp steps, new diagonals after 8) until the view moves; a drag down out of the bar, by pen or finger, shows the component at its size under the pointer (on the UI thread) and places it where it is let go on the page; a palm drag places nothing. It is then selected in Select, unless the pen tool was on (as on the website). Not built: joining a frame it is placed in
 - [ ] SD07 Lasso and double-sided arrow in the bar, in this mode only: part of the bar
 - [x] SD08 Arrow tool stays active, and the next arrow does not grab the last one: default for every tool. Tools stay on by default (T10); an arrow started where the last one ends is a new arrow and never binds to or changes the last one (tested)
-- [ ] SD09 Pen-only canvas: only the pen selects and moves; finger taps never select
-- [ ] SD10 Palm rejection everywhere, no long-press menu from a palm or a moving pen: native, and the same rule for the long-press menu
-- [ ] SD11 The pen mode switch stays visible once a pen was used
-- [ ] SD12 Shift+L (lasso) and Shift+D (double arrow): hardware keyboard only
-- [ ] SD13 Bars that move and turn: move handle, horizontal or vertical, snap to an edge, "Reset bars" in the menu (app plan, section 5)
+- [x] SD09 Pen-only canvas: only the pen selects and moves; finger taps never select. In the System Design mode, while "Finger draws" is off: a finger tap selects nothing, and a finger long press opens the menu of what is already selected without selecting; fingers still pan, zoom and undo/redo as everywhere (finger drags never moved a selection)
+- [x] SD10 Palm rejection everywhere, no long-press menu from a palm or a moving pen: native, and the same rule for the long-press menu. Already so in every mode (F14, no new code): PenView treats every touch while the pen is down as a palm, and Android's palm cancels, and never starts a long press from them; a pen long press needs the side button held still; bars and buttons ignore touches while the pen writes
+- [x] SD11 The pen mode switch stays visible once a pen was used. The app's switch ("Finger draws") is always in the toolbar, so it never hides (no new code)
+- [x] SD12 Shift+L (lasso) and Shift+D (double arrow): hardware keyboard only. Shift+L picks the lasso (in the help sheet too). Not built: Shift+D, waiting for the double-sided arrow (R04)
+- [x] SD13 Bars that move and turn: move handle, horizontal or vertical, snap to an edge, "Reset bars" in the menu (app plan, section 5). The component bar lies over the page at an edge, with a Move handle (drag it; let go, it snaps to the nearest edge) and "Turn bar" (to the nearest edge across), both always faintly shown; along the top or bottom it scrolls sideways, down a side it scrolls down, and components drag out towards the page. Kept per device; "Reset bars" (Menu, in the mode) puts it back at the top. A palm moves nothing; screen readers move it by edge name. Not built: the main toolbar stays fixed at the top (so the bars never cover each other)
 
 ## Blocked / not possible on Android
 

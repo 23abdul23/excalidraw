@@ -174,6 +174,8 @@ import { search } from "./search";
 import { SearchPanel } from "./SearchPanel";
 import { Minimap } from "./Minimap";
 import { ComponentBar } from "./ComponentBar";
+import { MovableBar } from "./MovableBar";
+import { toEdge } from "./bars";
 import { offsetRepeat, placeComponent } from "./systemDesign";
 import { getComponentPicture } from "./render/componentPreview";
 
@@ -319,6 +321,10 @@ export const Editor = ({
     x: number;
     y: number;
   } | null>(null);
+  /** SD09: in the System Design mode with "pen only", fingers never select */
+  const isPenOnly = useSharedValue(false);
+  /** SD13: where the component bar is */
+  const barEdge = toEdge(settings.componentBarEdge, "top");
   /** SD06: how many were placed in a row at the middle of this view */
   const repeats = useRef({ view: "", count: 0 });
   const [isFileOpen, setIsFileOpen] = useState(false);
@@ -458,6 +464,10 @@ export const Editor = ({
   useEffect(() => {
     cache.setView({ ...size, page, content });
   }, [cache, size, page, content]);
+
+  useEffect(() => {
+    isPenOnly.value = settings.isSystemDesign && !tool.fingerDraws;
+  }, [isPenOnly, settings.isSystemDesign, tool.fingerDraws]);
 
   useEffect(() => {
     gridSize.value = settings.isGrid ? GRID_SIZE : 0;
@@ -915,6 +925,8 @@ export const Editor = ({
       return;
     }
     const edits: Record<string, () => void> = {
+      // (SD12)
+      lasso: () => changeTool({ ...tool, kind: "select", isBox: false }),
       undo: () => editor.undo(),
       redo: () => editor.redo(),
       delete: deleteSelected,
@@ -1225,7 +1237,10 @@ export const Editor = ({
     if (tool.kind !== "select") {
       changeTool({ ...tool, kind: "select" });
     }
-    if (!hit) {
+    // (SD09: a finger only opens the menu of what is selected)
+    if (isFinger && isPenOnly.value) {
+      // nothing more
+    } else if (!hit) {
       setSelection([]);
     } else if (!selectedIds.current.has(hit.id)) {
       setSelection([hit.id]);
@@ -1603,6 +1618,14 @@ export const Editor = ({
     { label: "Command palette", onPress: () => setIsPalette(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
+    ...(settings.isSystemDesign
+      ? [
+          {
+            label: "Reset bars",
+            onPress: () => changeSettings({ componentBarEdge: "top" }),
+          },
+        ]
+      : []),
     {
       label: "Clear canvas",
       onPress: () =>
@@ -2087,7 +2110,7 @@ export const Editor = ({
         } else if (phase === "longpress") {
           selectionDrag.value = null;
           scheduleOnRN(openMenu, x, y, isFinger);
-        } else if (phase === "tap") {
+        } else if (phase === "tap" && !(isFinger && isPenOnly.value)) {
           scheduleOnRN(selectOnRN, { x, y }, { x, y }, isFinger, false);
         } else {
           selectionDrag.value = null;
@@ -2182,21 +2205,6 @@ export const Editor = ({
             onDragShape={dragShape}
             onAddPicture={addPicture}
             onAddEmbed={askForLink}
-          />
-        )}
-        {settings.isSystemDesign && !isZen && !isViewMode && (
-          <ComponentBar
-            tools={
-              <Button
-                label="Lasso"
-                isSelected={tool.kind === "select" && !tool.isBox}
-                onPress={() =>
-                  changeTool({ ...tool, kind: "select", isBox: false })
-                }
-              />
-            }
-            onPlace={placeAtCenter}
-            onDrag={dragComponent}
           />
         )}
         <View
@@ -2404,6 +2412,28 @@ export const Editor = ({
               items={menuItems}
               onClose={() => setMenuAt(null)}
             />
+          )}
+          {settings.isSystemDesign && !isZen && !isViewMode && (
+            <MovableBar
+              edge={barEdge}
+              page={size}
+              onMove={(edge) => changeSettings({ componentBarEdge: edge })}
+            >
+              <ComponentBar
+                edge={barEdge}
+                tools={
+                  <Button
+                    label="Lasso"
+                    isSelected={tool.kind === "select" && !tool.isBox}
+                    onPress={() =>
+                      changeTool({ ...tool, kind: "select", isBox: false })
+                    }
+                  />
+                }
+                onPlace={placeAtCenter}
+                onDrag={dragComponent}
+              />
+            </MovableBar>
           )}
           {settings.hasMinimap && !isZen && size.width > 0 && (
             <Minimap

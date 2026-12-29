@@ -22,7 +22,8 @@ export type KeyCommand =
         | "stats"
         | "help"
         | "search"
-        | "commands";
+        | "commands"
+        | "lasso";
     };
 
 /** the website's tool keys (a letter, and a number for the first ones) */
@@ -106,6 +107,8 @@ export const getKeyCommand = ({
       ? { command: "fit" }
       : key === "SLASH"
       ? { command: "help" }
+      : key === "L"
+      ? { command: "lasso" }
       : null;
   }
   switch (key) {
@@ -132,5 +135,6 @@ export const KEYS_HELP: [string, string][] = [
   ["Ctrl+F", "Search"],
   ["Ctrl+/ or Ctrl+P", "Command palette"],
   ["Alt+S, Alt+Z, Alt+R, Alt+/", "Snapping, zen mode, view mode, stats"],
+  ["Shift+L", "Lasso"],
   ["?", "This help"],
 ];

@@ -18,6 +18,8 @@ export type Settings = {
   isSystemDesign: boolean;
   /** S03: the pinned colours, in their order */
   pinnedColors: string[];
+  /** SD13: the edge the component bar is at (see `toEdge`) */
+  componentBarEdge: string;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hasMinimap: false,
   isSystemDesign: false,
   pinnedColors: [],
+  componentBarEdge: "top",
 };
 
 export type SettingsStore = Pick<Notes, "getSettings" | "setSetting">;
