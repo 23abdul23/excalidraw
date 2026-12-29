@@ -7,6 +7,7 @@ import {
   getHandles,
   getSelectionBox,
   isInBoxes,
+  placeBar,
   select,
   withLabels,
 } from "./selection";
@@ -164,5 +165,38 @@ describe("handles", () => {
     const rotation = handles.find(({ type }) => type === "rotation")!;
     expect(rotation.x).toBeCloseTo(50);
     expect(rotation.y).toBeCloseTo(142);
+  });
+});
+
+describe("placeBar", () => {
+  const bar = { width: 200, height: 64 };
+  const view = { width: 1000, height: 800 };
+  const at = { x: 0, y: 0, scale: 1 };
+
+  it("goes above the selection, centred, or below it if there's no room", () => {
+    expect(placeBar([[400, 400, 600, 500, 0]], at, bar, view)).toEqual({
+      left: 400,
+      top: 400 - 56 - 64,
+    });
+    expect(placeBar([[400, 50, 600, 100, 0]], at, bar, view)).toEqual({
+      left: 400,
+      top: 156,
+    });
+  });
+
+  it("goes to the top when the selection fills the screen", () => {
+    expect(placeBar([[0, 0, 1000, 800, 0]], at, bar, view).top).toBe(8);
+  });
+
+  it("stays on the screen, and follows the page", () => {
+    expect(placeBar([[0, 400, 50, 500, 0]], at, bar, view).left).toBe(8);
+    expect(
+      placeBar(
+        [[400, 400, 600, 500, 0]],
+        { x: -100, y: -200, scale: 2 },
+        bar,
+        view,
+      ),
+    ).toEqual({ left: 792, top: 480 });
   });
 });

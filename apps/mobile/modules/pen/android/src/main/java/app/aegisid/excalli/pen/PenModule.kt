@@ -20,7 +20,7 @@ class PenModule : Module() {
     }
 
     View(PenView::class) {
-      Events("onStroke", "onPenChange", "onViewChange", "onPoint", "onPointMove")
+      Events("onStroke", "onPenChange", "onViewChange", "onPoint", "onPointMove", "onFingerTap")
 
       Prop("brushWidth") { view: PenView, value: Float -> view.brushWidth = value }
       Prop("pressurePen") { view: PenView, value: Boolean -> view.pressurePen = value }

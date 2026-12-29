@@ -70,6 +70,8 @@ export const PenView = requireNativeView<
     onPoint?: (event: PenPoint) => void;
     /** only for a worklet: it's sent for every movement of the pen */
     onPointMove?: (event: PenPoint) => void;
+    /** two or three fingers tapped together */
+    onFingerTap?: (event: NativeSyntheticEvent<{ fingers: number }>) => void;
   }
 >("Pen");
 

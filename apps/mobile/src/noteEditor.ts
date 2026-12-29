@@ -164,15 +164,29 @@ export class NoteEditor {
   erase(eraser: readonly number[]) {
     const strokes = this.getIds().flatMap((id) => this.getStroke(id) ?? []);
     const ids = getErasedStrokes(strokes, eraser).map(({ id }) => id);
-    if (ids.length) {
+    this.delete(ids);
+  }
+
+  /** Deletes these elements and their labels, in one step of the history. */
+  delete(ids: readonly string[]) {
+    const labels = ids.flatMap(
+      (id) =>
+        this.getElement(id)?.boundElements?.flatMap(({ id, type }) =>
+          type === "text" && this.getElement(id) ? [id] : [],
+        ) ?? [],
+    );
+    const deleted = [...new Set([...ids, ...labels])].filter((id) =>
+      this.getElement(id),
+    );
+    if (deleted.length) {
       const step: Step = new Map(
-        ids.map((id) => [
+        deleted.map((id) => [
           id,
           { before: { isDeleted: false }, after: { isDeleted: true } },
         ]),
       );
       this.addStep(step);
-      this.apply(step, "after");
+      return this.apply(step, "after");
     }
   }
 
@@ -234,9 +248,14 @@ export class NoteEditor {
   /** always makes a newer version, also to undo: the older one would lose */
   private apply(step: Step, side: "before" | "after") {
     return this.change(
-      [...step].map(([id, patches]) =>
-        newElementWith(this.elements.get(id)!, patches[side] as never),
-      ),
+      [...step].map(([id, patches]) => {
+        const saved = this.elements.get(id)!;
+        // (old files can lack a version, and a newer one is needed to win)
+        const versioned = Number.isFinite(saved.version)
+          ? saved
+          : { ...saved, version: 1 };
+        return newElementWith(versioned, patches[side] as never);
+      }),
     );
   }
 

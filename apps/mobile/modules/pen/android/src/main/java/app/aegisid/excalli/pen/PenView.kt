@@ -3,6 +3,7 @@ package app.aegisid.excalli.pen
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Matrix
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
@@ -66,6 +67,8 @@ class PenView(context: Context, appContext: AppContext) :
   private val onPoint by EventDispatcher<Map<String, Any>>()
   /** in the "point" mode, for a worklet: the pen moves */
   private val onPointMove by EventDispatcher<Map<String, Any>> { 0 }
+  /** two or three fingers tapped together, as for undo and redo */
+  private val onFingerTap by EventDispatcher<Map<String, Any>>()
 
   private val density = resources.displayMetrics.density
   private val ink = InProgressStrokesView(context)
@@ -377,6 +380,10 @@ class PenView(context: Context, appContext: AppContext) :
   private var startPosition = floatArrayOf(0f, 0f, 0f)
   /** where one finger came down, while it may be a tap */
   private var tap: Touch? = null
+  /** where each finger came down, while they may tap together */
+  private val fingerDowns = HashMap<Int, Touch>()
+  private var fingersDownTime = 0L
+  private var haveFingersMoved = false
 
   private val scroller = OverScroller(context)
   private val velocity = VelocityTracker.obtain()
@@ -399,6 +406,12 @@ class PenView(context: Context, appContext: AppContext) :
       startPosition = floatArrayOf(pageX, pageY, scale)
     }
     tap = if (touches.isEmpty()) Touch(event.getX(index), event.getY(index), 0f) else null
+    if (touches.isEmpty()) {
+      fingerDowns.clear()
+      fingersDownTime = SystemClock.uptimeMillis()
+      haveFingersMoved = false
+    }
+    fingerDowns[id] = Touch(event.getX(index), event.getY(index), 0f)
     touches += id
     lastTouch = null
   }
@@ -407,6 +420,11 @@ class PenView(context: Context, appContext: AppContext) :
     val indices = touches.map { event.findPointerIndex(it) }
     if (indices.isEmpty() || indices.any { it < 0 || isPen(event, it) }) return
     velocity.addMovement(event)
+    for (id in touches) {
+      val down = fingerDowns[id] ?: continue
+      val i = event.findPointerIndex(id)
+      if (hypot(event.getX(i) - down.x, event.getY(i) - down.y) > touchSlop) haveFingersMoved = true
+    }
 
     val centerX = indices.map { event.getX(it) }.average().toFloat()
     val centerY = indices.map { event.getY(it) }.average().toFloat()
@@ -444,6 +462,12 @@ class PenView(context: Context, appContext: AppContext) :
     tap = null
     if (mode != INK && tapped != null && !isCanceled && !isMoving && touches.isEmpty()) {
       onPoint(pointAt("tap", tapped.x, tapped.y, true, null))
+    }
+    if (isCanceled) haveFingersMoved = true
+    if (touches.isEmpty() && !haveFingersMoved && fingerDowns.size in 2..3 &&
+      SystemClock.uptimeMillis() - fingersDownTime < FINGER_TAP_MS
+    ) {
+      onFingerTap(mapOf("fingers" to fingerDowns.size))
     }
     if (isCanceled) {
       // Android took it for a palm
@@ -536,5 +560,6 @@ class PenView(context: Context, appContext: AppContext) :
     const val ERASER_COLOR = 0x40868e96
     const val MAX_ZOOM = 10f
     const val INK = "ink"
+    const val FINGER_TAP_MS = 400L
   }
 }

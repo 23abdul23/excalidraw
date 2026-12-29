@@ -40,6 +40,7 @@ import {
   PageCache,
 } from "./pageCache";
 import { setPenDown } from "./penActivity";
+import { SelectionBar } from "./SelectionBar";
 import {
   DEFAULT_PEN,
   ERASER_WIDTH,
@@ -131,6 +132,7 @@ export const Editor = ({
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
+  const [hasSelection, setHasSelection] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
@@ -249,6 +251,7 @@ export const Editor = ({
       return element ? [element] : [];
     });
     selectedIds.current = new Set(elements.map(({ id }) => id));
+    setHasSelection(elements.length > 0);
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
@@ -587,7 +590,22 @@ export const Editor = ({
             onViewChange={onViewChange}
             onPoint={onPoint}
             onPointMove={onPoint}
+            onFingerTap={({ nativeEvent: { fingers } }) =>
+              fingers === 2 ? editor.undo() : editor.redo()
+            }
           />
+          {hasSelection && (
+            <SelectionBar
+              boxes={selectionBoxes}
+              position={position}
+              move={selectionMove}
+              view={size}
+              onDelete={() => {
+                editor.delete([...selectedIds.current])?.catch(reportError);
+                setSelection([]);
+              }}
+            />
+          )}
           {isTesting && (
             <TestPanel
               penRef={penRef}

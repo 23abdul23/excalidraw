@@ -384,6 +384,48 @@ describe("NoteEditor with elements of a file", () => {
     expect(editor.canUndo).toBe(steps);
   });
 
+  it("deletes elements with their labels in one step, and undoes that", async () => {
+    await openWith([
+      {
+        id: "box",
+        type: "rectangle",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        boundElements: [{ id: "label", type: "text" }],
+      },
+      {
+        id: "label",
+        type: "text",
+        x: 10,
+        y: 10,
+        width: 50,
+        height: 20,
+        text: "Hi",
+        originalText: "Hi",
+        containerId: "box",
+      },
+      { id: "other", type: "rectangle", x: 0, y: 100, width: 10, height: 10 },
+    ]);
+    // (without versions, as in old files)
+    await editor.delete(["box"]);
+    expect(editor.getElement("box")).toBeNull();
+    expect(editor.getElement("label")).toBeNull();
+    expect(editor.getElement("other")).not.toBeNull();
+    editor.undo();
+    expect(editor.getElement("box")).not.toBeNull();
+    expect(editor.getElement("label")).not.toBeNull();
+    await whenSaved();
+    const rows = getRows();
+    expect(rows.every(({ isDeleted }) => !isDeleted)).toBe(true);
+    expect(rows.find(({ id }) => id === "box")!.version).toBe(3);
+    // nothing to delete, nothing to undo
+    editor.undo();
+    await editor.delete(["gone"]);
+    expect(editor.canUndo).toBe(false);
+  });
+
   it("knows the types that the engine can repair", async () => {
     await openWith(
       KNOWN.map((type, i) => ({

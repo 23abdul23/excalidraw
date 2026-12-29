@@ -221,3 +221,50 @@ export const getHandleAt = (
   }
   return best;
 };
+
+/** between the bar and the selection, with its handles, in dp */
+const GAP = 56;
+const MARGIN = 8;
+
+/**
+ * Where the bar goes, in dp of the page view: above the selection, or below
+ * it, or else at the top; never over it if there's room.
+ */
+export const placeBar = (
+  boxes: readonly SelectionBox[],
+  { x, y, scale }: { x: number; y: number; scale: number },
+  bar: { width: number; height: number },
+  view: { width: number; height: number },
+) => {
+  "worklet";
+  const frame = getFrame(boxes);
+  if (!frame) {
+    return { left: 0, top: 0 };
+  }
+  // the box on the screen that holds the turned frame
+  const [x1, y1, x2, y2, angle] = frame;
+  const cx = (x1 + x2) / 2;
+  const cy = (y1 + y2) / 2;
+  const halfWidth =
+    (Math.abs((x2 - x1) * Math.cos(angle)) +
+      Math.abs((y2 - y1) * Math.sin(angle))) /
+    2;
+  const halfHeight =
+    (Math.abs((x2 - x1) * Math.sin(angle)) +
+      Math.abs((y2 - y1) * Math.cos(angle))) /
+    2;
+  const top = y + (cy - halfHeight) * scale;
+  const bottom = y + (cy + halfHeight) * scale;
+  const center = x + cx * scale;
+  const left = Math.min(
+    Math.max(center - bar.width / 2, MARGIN),
+    view.width - bar.width - MARGIN,
+  );
+  if (top - GAP - bar.height >= MARGIN) {
+    return { left, top: top - GAP - bar.height };
+  }
+  if (bottom + GAP + bar.height <= view.height - MARGIN) {
+    return { left, top: bottom + GAP };
+  }
+  return { left, top: MARGIN };
+};
