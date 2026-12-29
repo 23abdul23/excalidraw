@@ -106,6 +106,14 @@ import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getLockedAt, setLocked } from "./locks";
 import { duplicateSelected } from "./duplicate";
 import {
+  canWrapInFrame,
+  getFrameContents,
+  getFrameToUnwrap,
+  getSelectedFrame,
+  removeAllFromFrame,
+  wrapInFrame,
+} from "./frameCommands";
+import {
   getCopied,
   getFileIds,
   parseClipboardText,
@@ -1264,8 +1272,65 @@ export const Editor = ({
     setSelection(added.filter(isSelectable).map(({ id }) => id));
   };
 
+  /** O09: the frame commands for the selection */
+  const getFrameItems = (): MenuItem[] => {
+    const elements = getShownElements();
+    const ids = selectedIds.current;
+    const frame = getSelectedFrame(elements, ids);
+    const unwrapped = getFrameToUnwrap(elements, ids);
+    return [
+      ...(frame
+        ? [
+            {
+              label: "Select all in frame",
+              onPress: () =>
+                setSelection(getFrameContents(getShownElements(), frame)),
+            },
+            {
+              label: "Remove all from frame",
+              onPress: () =>
+                editor
+                  .transform(removeAllFromFrame(getShownElements(), frame))
+                  ?.catch(reportError),
+            },
+          ]
+        : []),
+      ...(unwrapped
+        ? [
+            {
+              label: "Remove frame",
+              onPress: () => {
+                const children = getFrameContents(
+                  getShownElements(),
+                  unwrapped,
+                );
+                editor.delete([unwrapped.id])?.catch(reportError);
+                setSelection(children);
+              },
+            },
+          ]
+        : canWrapInFrame(elements, ids)
+        ? [
+            {
+              label: "Wrap in frame",
+              onPress: () => {
+                const { frame: added, changed } = wrapInFrame(
+                  getShownElements(),
+                  selectedIds.current,
+                  editingGroupId.current,
+                );
+                editor.addAll([added], changed).catch(reportError);
+                setSelection([added.id]);
+              },
+            },
+          ]
+        : []),
+    ];
+  };
+
   const menuItems: MenuItem[] = hasSelection
     ? [
+        ...(menuAt ? getFrameItems() : []),
         { label: "Copy", onPress: () => copySelected().catch(reportError) },
         {
           label: "Cut",
