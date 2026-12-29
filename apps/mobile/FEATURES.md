@@ -78,8 +78,8 @@ Rules that every item keeps: everything works with no network (offline-first); t
 ### Arrows and lines
 
 - [ ] R01 Arrows stay attached to shapes; binding on or off: larger binding zone for touch; the target is highlighted while dragging
-- [ ] R02 Arrow type (sharp, curved, elbow): segmented control
-- [ ] R03 Arrowheads, start and end: grid picker in a sheet; swap button
+- [x] R02 Arrow type (sharp, curved, elbow): segmented control. In the "Arrange" sheet of a selection with arrows: Sharp, Curved or Elbow, the selected one marked, as the website's "changeArrowType" (bound ends stay bound; an elbow arrow is routed by the engine). Shortcut: new arrows are still curved (the tool has no type yet)
+- [x] R03 Arrowheads, start and end: grid picker in a sheet; swap button. In the same sheet, for lines and arrows: a "Start head" and an "End head" grid of the website's 15 choices (none, arrow, triangles, circles, diamonds, bar, the six cardinality ones), the current one marked, and "Swap". Shortcuts: the choices are named, not drawn; the tool's heads for new arrows don't change
 - [ ] R05 Edit the points of a line or arrow: double tap to start; tap a midpoint to add; long press a point to delete; 24 dp targets
 - [ ] R06 Move an elbow arrow's segment: drag its midpoint
 - [x] R04 Double-sided arrow tool: its own button. "Double arrow" in the toolbar, next to "Arrow", draws the same arrow with an arrowhead at the start too (`Tool.isDoubleArrow`, which `arrowToElement` takes). Shortcut: the command palette lists only "Arrow"

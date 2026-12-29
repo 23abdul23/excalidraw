@@ -1,6 +1,22 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { align, canAlign, canDistribute, distribute, reorder } from "./arrange";
+import {
+  ARROW_TYPES,
+  ARROWHEADS,
+  getSelectedArrowheads,
+  getSelectedArrowType,
+  setArrowhead,
+  setArrowType,
+  swapArrowheads,
+} from "./arrowStyle";
 import { Button } from "./Button";
 import { flipSelected } from "./flip";
 import { canGroup, canUngroup, groupSelected, ungroupSelected } from "./groups";
@@ -10,7 +26,11 @@ import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 type Elements = readonly NonDeletedExcalidrawElement[];
 
-type Action = { label: string; run: () => NonDeletedExcalidrawElement[] };
+type Action = {
+  label: string;
+  run: () => NonDeletedExcalidrawElement[];
+  isSelected?: boolean;
+};
 
 /**
  * The selection's arrange commands (layers, flip, group, align, distribute), in a sheet at
@@ -115,6 +135,36 @@ export const ArrangeSheet = ({
       ],
     ]);
   }
+  // R02, R03: of the selected lines and arrows
+  const selected = elements.filter(({ id }) => ids.has(id));
+  const arrowType = getSelectedArrowType(selected);
+  if (selected.some(({ type }) => type === "arrow")) {
+    sections.push([
+      "Arrow type",
+      ARROW_TYPES.map(([type, label]) => ({
+        label,
+        isSelected: type === arrowType,
+        run: () => setArrowType(elements, ids, type, zoom),
+      })),
+    ]);
+  }
+  const heads = getSelectedArrowheads(selected);
+  if (selected.some(({ type }) => type === "arrow" || type === "line")) {
+    for (const side of ["start", "end"] as const) {
+      sections.push([
+        side === "start" ? "Start head" : "End head",
+        ARROWHEADS.map(([head, label]) => ({
+          label,
+          isSelected: heads[side] === head,
+          run: () => setArrowhead(elements, ids, side, head),
+        })),
+      ]);
+    }
+    sections.push([
+      "Heads",
+      [{ label: "Swap", run: () => swapArrowheads(elements, ids) }],
+    ]);
+  }
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <Pressable
@@ -122,15 +172,19 @@ export const ArrangeSheet = ({
         onPress={onClose}
         accessibilityLabel="Close"
       />
-      <View style={[styles.sheet, { backgroundColor: ui.bar }]}>
+      <ScrollView
+        style={[styles.scroll, { backgroundColor: ui.bar }]}
+        contentContainerStyle={styles.sheet}
+      >
         {sections.map(([title, actions]) => (
           <View key={title} style={styles.section}>
             <Text style={[styles.title, { color: ui.text }]}>{title}</Text>
             <View style={styles.row} accessibilityLabel={title}>
-              {actions.map(({ label, run }) => (
+              {actions.map(({ label, run, isSelected }) => (
                 <Button
                   key={label}
                   label={`${title}: ${label}`}
+                  isSelected={isSelected}
                   onPress={() => onTransform(run())}
                 >
                   <Text style={{ color: ui.text, fontSize: 16 }}>{label}</Text>
@@ -139,19 +193,20 @@ export const ArrangeSheet = ({
             </View>
           </View>
         ))}
-      </View>
+      </ScrollView>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "#00000040" },
-  sheet: {
-    padding: 16,
-    gap: 12,
+  scroll: {
+    flexGrow: 0,
+    maxHeight: "70%",
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
+  sheet: { padding: 16, gap: 12 },
   section: { gap: 4 },
   title: { fontSize: 16, fontWeight: "600" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
