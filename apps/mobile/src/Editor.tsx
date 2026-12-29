@@ -141,6 +141,8 @@ import {
 } from "./strokes";
 import { TestPanel } from "./TestPanel";
 import { FileSheet } from "./FileSheet";
+import { getPastedPicture, sortDropped } from "./droppedFiles";
+import { Files } from "../modules/files";
 import { getExportScene } from "./exportActions";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { isShape, Toolbar } from "./Toolbar";
@@ -208,7 +210,8 @@ import type { Settings, SettingsStore } from "./settings";
 import type { SnapTargets } from "./snapping";
 import type { MainMenuItem } from "./MainMenu";
 import type { FileNote } from "./FileSheet";
-import type { Document } from "../modules/files";
+import type { Document, DroppedItem } from "../modules/files";
+import type { PictureData } from "./droppedFiles";
 import type { Command } from "./CommandPalette";
 import type { SystemDesignComponent } from "./systemDesign";
 
@@ -837,31 +840,83 @@ export const Editor = ({
         showHint(picked.error);
         return;
       }
-      const { file, width, height } = await toPictureFile(
-        picked.image,
-        picked.mimeType,
-      );
-      const fileId = await getFileId(file.bytes);
-      // (stored before anything shows it)
-      await note.saveFile(fileId, file);
-      images.current.set(fileId, decodeImage(file));
-      const { x, y, scale } = position.value;
-      const element = pictureToElement(
-        fileId,
-        { width, height },
-        {
-          x: -x / scale,
-          y: -y / scale,
-          width: size.width / scale,
-          height: size.height / scale,
-        },
-      );
-      await editor.add(element);
-      afterDrawing(element.id);
+      await placePicture(picked);
     } catch (error) {
       reportError(error);
     }
   };
+
+  /** a picture centred on this point of the page (the view's middle) */
+  const placePicture = async (
+    { image, mimeType }: PictureData,
+    center = getViewCenter(),
+  ) => {
+    const { file, width, height } = await toPictureFile(image, mimeType);
+    const fileId = await getFileId(file.bytes);
+    // (stored before anything shows it)
+    await note.saveFile(fileId, file);
+    images.current.set(fileId, decodeImage(file));
+    const { scale } = position.value;
+    const element = pictureToElement(
+      fileId,
+      { width, height },
+      {
+        x: center.x - size.width / scale / 2,
+        y: center.y - size.height / scale / 2,
+        width: size.width / scale,
+        height: size.height / scale,
+      },
+    );
+    await editor.add(element);
+    afterDrawing(element.id);
+    return element;
+  };
+
+  /** E05: a picture copied in another app */
+  const pastePicture = async () => {
+    try {
+      const pasted = await getPastedPicture();
+      if ("error" in pasted) {
+        showHint(pasted.error);
+      } else {
+        await placePicture(pasted);
+      }
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  /** E05: pictures dropped where they are let go; scene files are opened */
+  const onDrop = useStable(
+    async ({ x, y, items }: { x: number; y: number; items: DroppedItem[] }) => {
+      try {
+        const { pictures, files, unreadable } = await sortDropped(items);
+        const { x: left, y: top, scale } = position.value;
+        const at = {
+          x: (x - pageAt.current.x - left) / scale,
+          y: (y - pageAt.current.y - top) / scale,
+        };
+        for (const [i, picture] of pictures.entries()) {
+          // (several, a little apart)
+          await placePicture(picture, { x: at.x + 20 * i, y: at.y + 20 * i });
+        }
+        if (unreadable) {
+          showHint("This picture can't be read");
+        }
+        if (files[0]) {
+          onOpenFile?.(files[0], false);
+        }
+      } catch (error) {
+        reportError(error);
+      }
+    },
+  );
+
+  useEffect(() => {
+    Files.watchDrops().catch(reportError);
+    const subscription = Files.addListener("onDrop", onDrop);
+    return () => subscription.remove();
+  }, [onDrop]);
 
   const fillAt = (x: number, y: number) => {
     const elements = getShownElements();
@@ -1587,6 +1642,8 @@ export const Editor = ({
         setIsFileOpen(true);
       },
     },
+    // E05: copied in another app (O08's "Paste here" pastes elements)
+    { label: "Paste a picture", onPress: pastePicture },
     {
       label: "System design mode",
       isOn: settings.isSystemDesign,
