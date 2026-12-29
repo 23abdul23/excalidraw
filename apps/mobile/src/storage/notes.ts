@@ -30,6 +30,18 @@ export type NotePage = { x: number; y: number; width: number };
 /** the appState of a note; only keys of the website's appState */
 export type NoteAppState = { viewBackgroundColor?: string };
 
+/** Never keeps a note from opening: what isn't a JSON object is no appState. */
+const parseAppState = (stored: string | null): NoteAppState => {
+  try {
+    const parsed = JSON.parse(stored ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+};
+
 export type NoteInfo = {
   id: string;
   title: string;
@@ -252,14 +264,15 @@ export const openNotes = async (db: Database) => {
           ) as readonly StoredElement[],
           /** the website's appState keys that the note keeps, such as
            * `viewBackgroundColor` */
-          appState: JSON.parse(note.appState ?? "{}") as NoteAppState,
+          appState: parseAppState(note.appState),
 
           /** Saves these appState keys; the others stay as they are. */
           saveAppState: (changed: NoteAppState) =>
             enqueue(() =>
               changeNote(
                 id,
-                "appState = json_patch(coalesce(appState, '{}'), ?)",
+                `appState = json_patch(iif(json_valid(appState)
+                  AND json_type(appState) = 'object', appState, '{}'), ?)`,
                 JSON.stringify(changed),
               ),
             ),

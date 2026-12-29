@@ -57,3 +57,19 @@ it("saves a note's appState keys, keeping the others", async () => {
     viewBackgroundColor: "#ffc9c9",
   });
 });
+
+it("opens and saves a note whose appState isn't a JSON object", async () => {
+  const notes = await start();
+  for (const stored of ["not json", "[1]", "3", "null"]) {
+    const id = await notes.createNote("", PAGE);
+    database.sqlite
+      .prepare("UPDATE notes SET appState = ? WHERE id = ?")
+      .run(stored, id);
+    const note = await notes.openNote(id);
+    expect(note.appState).toEqual({});
+    await note.saveAppState({ viewBackgroundColor: "#ffc9c9" });
+    expect((await notes.openNote(id)).appState).toEqual({
+      viewBackgroundColor: "#ffc9c9",
+    });
+  }
+});
