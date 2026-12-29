@@ -19,7 +19,7 @@ export const isShape = (kind: Tool["kind"]): kind is ShapeKind =>
   SHAPES.some((shape) => shape.kind === kind);
 
 export type Tool = Pen & {
-  kind: "pen" | "eraser" | "select" | "hand" | "line" | ShapeKind;
+  kind: "pen" | "eraser" | "select" | "hand" | "line" | "arrow" | ShapeKind;
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
   /** resizing keeps the width to height ratio (Shift on the website) */
@@ -55,7 +55,10 @@ export const Toolbar = ({
   const choose = (change: Partial<Tool>) =>
     onToolChange({
       ...tool,
-      kind: isShape(tool.kind) || tool.kind === "line" ? tool.kind : "pen",
+      kind:
+        isShape(tool.kind) || tool.kind === "line" || tool.kind === "arrow"
+          ? tool.kind
+          : "pen",
       ...change,
     });
   return (
@@ -93,6 +96,11 @@ export const Toolbar = ({
           label="Line"
           isSelected={tool.kind === "line"}
           onPress={() => choose({ kind: "line" })}
+        />
+        <Button
+          label="Arrow"
+          isSelected={tool.kind === "arrow"}
+          onPress={() => choose({ kind: "arrow" })}
         />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (

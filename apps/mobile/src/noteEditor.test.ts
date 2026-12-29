@@ -11,6 +11,7 @@ import { openLastNote } from "./storage/lastNote";
 import { openNotes } from "./storage/notes";
 import { openTestDatabase } from "./storage/testDatabase";
 import { shapeToElement } from "./shapes";
+import { arrowToElement } from "./arrows";
 import { strokeToElement } from "./strokes";
 
 import type { SaveStatus } from "./noteEditor";
@@ -114,6 +115,36 @@ describe("NoteEditor", () => {
     await restart();
     expect(getRows().find(({ id }) => id === shape.id)?.type).toBe("diamond");
     expect(editor.getElement(shape.id)?.type).toBe("diamond");
+  });
+
+  it("adds an arrow and binds it to a shape in one step", async () => {
+    const shape = shapeToElement(
+      "rectangle",
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+      { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+    );
+    await editor.add(shape);
+    const { arrow, changed } = arrowToElement(
+      { points: [50, 50, 400, 50], isClosed: false },
+      "#1e1e1e",
+      [editor.getElement(shape.id)!],
+      1,
+    );
+    await editor.add(arrow, changed);
+    const bound = [{ id: arrow.id, type: "arrow" }];
+    expect(editor.getElement(shape.id)?.boundElements).toEqual(bound);
+    expect(editor.getElement(arrow.id)).toMatchObject({
+      startBinding: { elementId: shape.id },
+    });
+    editor.undo();
+    expect(editor.getElement(arrow.id)).toBeNull();
+    expect(editor.getElement(shape.id)?.boundElements).toEqual([]);
+    editor.redo();
+    await restart();
+    expect(getRows().find(({ id }) => id === shape.id)?.boundElements).toEqual(
+      bound,
+    );
   });
 
   it("shows the same strokes after a restart, in the same order", async () => {

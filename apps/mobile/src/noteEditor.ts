@@ -142,23 +142,29 @@ export class NoteEditor {
     return element?.type === "freedraw" ? element : null;
   }
 
-  /** Adds a new element on top. Resolves once it is saved, or its first write has failed. */
-  add(added: ExcalidrawElement) {
+  /**
+   * Adds a new element on top, and saves `changed` as `transform` does (as
+   * shapes an arrow binds to), in one step. Resolves once it is saved, or its
+   * first write has failed.
+   */
+  add(
+    added: ExcalidrawElement,
+    changed: readonly NonDeletedExcalidrawElement[] = [],
+  ) {
     const element = { ...added };
     syncMovedIndices(
       this.top ? [this.top, element] : [element],
       arrayToMap([element]),
     );
     this.top = element as OrderedExcalidrawElement;
-    this.addStep(
-      new Map([
-        [
-          element.id,
-          { before: { isDeleted: true }, after: { isDeleted: false } },
-        ],
-      ]),
-    );
-    return this.change([this.top]);
+    const step = this.getPatches(changed);
+    const patched = this.patch(step, "after");
+    step.set(element.id, {
+      before: { isDeleted: true },
+      after: { isDeleted: false },
+    });
+    this.addStep(step);
+    return this.change([this.top, ...patched]);
   }
 
   /** Deletes the strokes that the eraser's points (x, y, pressure) touch. */
@@ -197,6 +203,15 @@ export class NoteEditor {
    * what the app doesn't know of the element stays.
    */
   transform(changed: readonly NonDeletedExcalidrawElement[]) {
+    const step = this.getPatches(changed);
+    if (step.size) {
+      this.addStep(step);
+      return this.apply(step, "after");
+    }
+  }
+
+  /** what differs from the shown copies, as a step of the history */
+  private getPatches(changed: readonly NonDeletedExcalidrawElement[]) {
     const step: Step = new Map();
     for (const element of changed) {
       const shown = this.getElement(element.id);
@@ -219,10 +234,7 @@ export class NoteEditor {
         step.set(element.id, { before, after });
       }
     }
-    if (step.size) {
-      this.addStep(step);
-      return this.apply(step, "after");
-    }
+    return step;
   }
 
   undo() {
@@ -248,16 +260,18 @@ export class NoteEditor {
 
   /** always makes a newer version, also to undo: the older one would lose */
   private apply(step: Step, side: "before" | "after") {
-    return this.change(
-      [...step].map(([id, patches]) => {
-        const saved = this.elements.get(id)!;
-        // (old files can lack a version, and a newer one is needed to win)
-        const versioned = Number.isFinite(saved.version)
-          ? saved
-          : { ...saved, version: 1 };
-        return newElementWith(versioned, patches[side] as never);
-      }),
-    );
+    return this.change(this.patch(step, side));
+  }
+
+  private patch(step: Step, side: "before" | "after") {
+    return [...step].map(([id, patches]) => {
+      const saved = this.elements.get(id)!;
+      // (old files can lack a version, and a newer one is needed to win)
+      const versioned = Number.isFinite(saved.version)
+        ? saved
+        : { ...saved, version: 1 };
+      return newElementWith(versioned, patches[side] as never);
+    });
   }
 
   private change(changed: OrderedExcalidrawElement[]) {

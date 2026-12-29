@@ -69,6 +69,19 @@ describe("lineStep", () => {
     ]);
   });
 
+  it("doesn't close an arrow", () => {
+    let draft: LineDraft | null = null;
+    for (const [phase, x, y] of [
+      ...tap(0, 0),
+      ...tap(100, 0),
+      ...tap(100, 100),
+      ...tap(2, 2),
+    ]) {
+      draft = lineStep(draft, phase, x, y, 5, "#000", false).draft;
+    }
+    expect(draft?.points).toEqual([0, 0, 100, 0, 100, 100, 2, 2]);
+  });
+
   it("doesn't close two points: the tap adds a point", () => {
     const { draft, ends } = run([...tap(0, 0), ...tap(100, 0), ...tap(1, 1)]);
     expect(ends).toEqual([]);

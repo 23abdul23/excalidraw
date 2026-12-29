@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { StatusBar, StyleSheet, Text, View } from "react-native";
+import { AppState, StatusBar, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useDerivedValue,
   useEvent,
@@ -28,6 +28,7 @@ import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
 import { drawDraft, drawLineDraft } from "./render/drawDraft";
 import { lineStep, lineToElement } from "./lines";
+import { arrowToElement } from "./arrows";
 import { shapeToElement } from "./shapes";
 import { decodeImage } from "./render/images";
 import {
@@ -164,9 +165,9 @@ export const Editor = ({
   const shapeKind = useSharedValue<ShapeKind | null>(null);
   const shapeColor = useSharedValue("");
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
-  const isLine = useSharedValue(false);
+  const lineKind = useSharedValue<"line" | "arrow" | null>(null);
   const lineDraft = useSharedValue<LineDraft | null>(null);
-  /** a line of several points is being drawn: "Done" ends it */
+  /** a line or arrow of several points is being drawn: "Done" ends it */
   const [isLineOpen, setIsLineOpen] = useState(false);
   const fromCenter = useSharedValue(false);
   /** how the selected elements look, to move them */
@@ -379,7 +380,17 @@ export const Editor = ({
   );
 
   const addLine = useStable((end: LineEnd) => {
-    editor.add(lineToElement(end, tool.color)).catch(reportError);
+    if (tool.kind === "arrow") {
+      const { arrow, changed } = arrowToElement(
+        end,
+        tool.color,
+        getShownElements(),
+        position.value.scale,
+      );
+      editor.add(arrow, changed).catch(reportError);
+    } else {
+      editor.add(lineToElement(end, tool.color)).catch(reportError);
+    }
     // drawn by now
     if (lineDraft.value?.isDone) {
       lineDraft.value = null;
@@ -387,20 +398,34 @@ export const Editor = ({
   });
 
   /** Makes the line of several points being drawn, if it has 2 or more. */
-  const finishLine = () => {
+  const finishLine = useStable(() => {
     const draft = lineDraft.value;
     lineDraft.value = null;
     setIsLineOpen(false);
     if (draft && !draft.isDone && draft.points.length >= 4) {
       addLine({ points: draft.points, isClosed: false });
     }
-  };
+  });
+
+  // (Android may close the app while it is away, and nothing else saves it)
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        finishLine();
+      }
+    });
+    return () => {
+      subscription.remove();
+      finishLine();
+    };
+  }, [finishLine]);
 
   const changeTool = (newTool: Tool) => {
     if (newTool.kind !== tool.kind) {
       finishLine();
     }
-    isLine.value = newTool.kind === "line";
+    lineKind.value =
+      newTool.kind === "line" || newTool.kind === "arrow" ? newTool.kind : null;
     keepRatio.value = newTool.keepRatio;
     isBox.value = newTool.isBox;
     fromCenter.value = newTool.fromCenter;
@@ -658,7 +683,8 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
-        if (isLine.value && phase !== "longpress") {
+        const linear = lineKind.value;
+        if (linear && phase !== "longpress") {
           if (phase !== "tap" && !isFinger) {
             const old = lineDraft.value;
             const { draft, end } = lineStep(
@@ -668,6 +694,7 @@ export const Editor = ({
               y,
               TAP_SLOP / position.value.scale,
               shapeColor.value,
+              linear === "line",
             );
             lineDraft.value = draft;
             const isOpen = !!draft?.isMulti && !draft.isDone;
@@ -851,6 +878,7 @@ export const Editor = ({
             mode={
               tool.kind === "select" ||
               tool.kind === "line" ||
+              tool.kind === "arrow" ||
               isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"

@@ -36,8 +36,8 @@ const isNear = (
  * One step of drawing a line with the pen (the website's rules, for a pen):
  * a drag draws a straight line; a tap starts a line of several points, each
  * tap adds one, a tap on the last point ends it and one on the first point
- * (of 3 or more) closes it. `slop` is in page units. Gives the new draft and
- * the line to make, if it ended.
+ * (of 3 or more) closes it, if `canClose` (not for arrows). `slop` is in
+ * page units. Gives the new draft and the line to make, if it ended.
  */
 export const lineStep = (
   draft: LineDraft | null,
@@ -46,6 +46,7 @@ export const lineStep = (
   y: number,
   slop: number,
   color: string,
+  canClose = true,
 ): { draft: LineDraft | null; end: LineEnd | null } => {
   "worklet";
   const current = draft && !draft.isDone ? draft : null;
@@ -84,7 +85,7 @@ export const lineStep = (
     // (one point is no line)
     return points.length >= 4 ? done(points) : { draft: null, end: null };
   }
-  if (points.length >= 6 && isNear(points, 0, x, y, slop)) {
+  if (canClose && points.length >= 6 && isNear(points, 0, x, y, slop)) {
     return done([...points, points[0], points[1]], true);
   }
   return {
