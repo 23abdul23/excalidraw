@@ -25,7 +25,13 @@ import { Canvas, createPicture, Picture } from "react-native-skia";
 
 import { scheduleOnRN } from "react-native-worklets";
 
-import { COLOR_PALETTE, THEME } from "@excalidraw/common";
+import {
+  COLOR_PALETTE,
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  getLineHeight,
+  THEME,
+} from "@excalidraw/common";
 import {
   getFrameLikeTitle,
   isBoundToContainer,
@@ -172,6 +178,17 @@ import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { colorPins, toPins } from "./pins";
 import { editText, getEditBox, getTextToEdit } from "./editText";
+import {
+  addLabel,
+  bindText,
+  canTakeLabel,
+  getLabelBox,
+  getTextsToWrap,
+  getTextToBind,
+  hasLabel,
+  unbindText,
+  wrapInContainers,
+} from "./labels";
 import { getColorAt, setEyedropper, useEyedropper } from "./eyedropper";
 import { EyedropperBar } from "./EyedropperBar";
 import { drawLoupe } from "./render/drawLoupe";
@@ -215,6 +232,7 @@ import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession, StoredFile } from "./storage/notes";
 import type { Tool } from "./Toolbar";
+import type { LabelChange } from "./labels";
 import type { SwitchType } from "./shapeSwitch";
 import type { KeyPress } from "../modules/pen";
 import type { Settings, SettingsStore } from "./settings";
@@ -401,6 +419,8 @@ export const Editor = ({
     width?: number;
     /** X01: the text being changed, hidden meanwhile */
     text?: ExcalidrawTextElement;
+    /** X06: the shape or arrow a new label is typed in */
+    labelFor?: NonDeletedExcalidrawElement;
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -773,6 +793,17 @@ export const Editor = ({
       }
       return;
     }
+    if (at.labelFor) {
+      if (typed.current.trim()) {
+        const { added, changed } = addLabel(
+          getShownElements(),
+          at.labelFor.id,
+          typed.current,
+        );
+        editor.addAll(added, changed).catch(reportError);
+      }
+      return;
+    }
     if (at.text) {
       const { id } = at.text;
       const changed = typed.current.trim()
@@ -824,8 +855,21 @@ export const Editor = ({
     setTyping(typingAt.current);
   };
 
+  /** X06: opens a field to type a new label of a shape or arrow */
+  const startLabel = (container: NonDeletedExcalidrawElement) => {
+    finishText(true);
+    setSelection([]);
+    typed.current = "";
+    typingAt.current = {
+      ...getLabelBox(container),
+      scale: position.value.scale,
+      labelFor: container,
+    };
+    setTyping(typingAt.current);
+  };
+
   /** A tap with the text tool: ends the text being typed, changes the text
-   * tapped, or starts one. */
+   * tapped (or types a shape's new label), or starts one. */
   const tapText = useStable((x: number, y: number) => {
     if (typingAt.current) {
       finishText(true);
@@ -839,6 +883,10 @@ export const Editor = ({
     const text = hit && getTextToEdit(hit, editor.getElementsMap());
     if (text) {
       startEditText(text);
+      return;
+    }
+    if (hit && canTakeLabel(hit, getShownElements())) {
+      startLabel(hit);
       return;
     }
     typed.current = "";
@@ -1206,6 +1254,10 @@ export const Editor = ({
           // X01: a double tap on a text or a labelled shape edits the text
           startEditText(text);
           return;
+        } else if (canTakeLabel(element, getShownElements())) {
+          // X06: and on a shape without one, types its label
+          startLabel(element);
+          return;
         }
       }
     }
@@ -1537,6 +1589,59 @@ export const Editor = ({
   };
 
   /** O09: the frame commands for the selection */
+  /** X06: bind, unbind or wrap the selected texts */
+  const getLabelItems = (): MenuItem[] => {
+    const elements = getShownElements();
+    const selected = getSelected();
+    const toBind = getTextToBind(selected, elements);
+    const toWrap = getTextsToWrap(selected, elements);
+    const save = ({ added, changed }: LabelChange) =>
+      (added.length
+        ? editor.addAll(added, changed)
+        : editor.transform(changed)
+      )?.catch(reportError);
+    return [
+      ...(toBind
+        ? [
+            {
+              label: "Bind text to the container",
+              onPress: () =>
+                save(
+                  bindText(
+                    getShownElements(),
+                    toBind.text.id,
+                    toBind.container.id,
+                  ),
+                ),
+            },
+          ]
+        : []),
+      ...(hasLabel(selected, elements)
+        ? [
+            {
+              label: "Unbind text",
+              onPress: () =>
+                save(unbindText(getShownElements(), selectedIds.current)),
+            },
+          ]
+        : []),
+      ...(toWrap.length
+        ? [
+            {
+              label: "Wrap text in a container",
+              onPress: () =>
+                save(
+                  wrapInContainers(
+                    getShownElements(),
+                    toWrap.map(({ id }) => id),
+                  ),
+                ),
+            },
+          ]
+        : []),
+    ];
+  };
+
   const getFrameItems = (): MenuItem[] => {
     const elements = getShownElements();
     const ids = selectedIds.current;
@@ -1662,6 +1767,7 @@ export const Editor = ({
         ...(menuAt ? getSliceItems() : []),
         ...(menuAt ? getCropItems() : []),
         ...(menuAt ? getFrameItems() : []),
+        ...(menuAt ? getLabelItems() : []),
         { label: "Copy", onPress: () => copySelected().catch(reportError) },
         {
           label: "Cut",
@@ -2467,17 +2573,28 @@ export const Editor = ({
             <TextField
               at={typing}
               position={position}
-              color={toShown(typing.text?.strokeColor ?? tool.color, theme)}
+              color={toShown(
+                (typing.text ?? typing.labelFor)?.strokeColor ?? tool.color,
+                theme,
+              )}
               name={typing.frame && getFrameLikeTitle(typing.frame)}
               isLink={typing.isLink}
               edit={
-                typing.text && {
-                  text: typing.text.originalText,
-                  fontSize: typing.text.fontSize,
-                  lineHeight: typing.text.lineHeight,
-                  textAlign: typing.text.textAlign,
-                  width: typing.width,
-                }
+                typing.text
+                  ? {
+                      text: typing.text.originalText,
+                      fontSize: typing.text.fontSize,
+                      lineHeight: typing.text.lineHeight,
+                      textAlign: typing.text.textAlign,
+                      width: typing.width,
+                    }
+                  : typing.labelFor && {
+                      text: "",
+                      fontSize: DEFAULT_FONT_SIZE,
+                      lineHeight: getLineHeight(DEFAULT_FONT_FAMILY),
+                      textAlign: "center",
+                      width: typing.width,
+                    }
               }
               onChangeText={(text) => (typed.current = text)}
               onDone={() => finishText(true)}

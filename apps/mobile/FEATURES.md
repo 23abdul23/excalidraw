@@ -68,7 +68,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [ ] X02 Font family: list with previews in a bottom sheet
 - [ ] X04 Font size, bigger and smaller: segmented control and +/- buttons
 - [ ] X05 Text align and vertical align: segmented controls
-- [ ] X06 Labels in shapes and on arrows (bind, unbind, wrap in a container): double tap a shape to type its label; the rest in the long-press menu
+- [x] X06 Labels in shapes and on arrows (bind, unbind, wrap in a container): double tap a shape to type its label; the rest in the long-press menu. A double tap on a selected shape, sticky note or arrow without a label (or a tap on one with the text tool) opens a field across its middle; the label is added in the website's default text style and the shape's colour, just above the shape, in one undo step. The long-press menu has the website's "Bind text to the container" (a text and a shape without a label selected), "Unbind text" (the shape goes back to its height without it) and "Wrap text in a container" (a new round rectangle in the text's colour; arrows bound to the text then bind to it), ported from actions/actionBoundText on copies
 - [ ] X07 Auto-resize or fixed width, wrap: side handle sets the width; reset in the long-press menu
 - [ ] X10 Copy text: long-press menu
 - [x] X09 List numbers go up on duplicate: comes with duplicate. The engine's `advanceDuplicatedListMarkers` (`1. foo` gives `2. foo`); here in the same undo step as the duplicate (the website makes it a step of its own)

@@ -69,6 +69,9 @@ const LOCALES: Record<string, () => Messages> = {
 /** the app's English texts, and the website's key for each */
 const KEYS: Record<string, string> = {
   Pen: "toolBar.freedraw",
+  "Bind text to the container": "labels.bindText",
+  "Unbind text": "labels.unbindText",
+  "Wrap text in a container": "labels.createContainerFromText",
   Eraser: "toolBar.eraser",
   Select: "toolBar.selection",
   Hand: "toolBar.hand",
