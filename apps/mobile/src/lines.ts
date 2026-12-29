@@ -99,6 +99,8 @@ export const lineStep = (
 export const lineToElement = (
   { points, isClosed }: LineEnd,
   color: string,
+  /** shown when the line is closed, as on the website */
+  background = "transparent",
 ): NonDeletedExcalidrawElement => {
   const [x, y] = points;
   const local: LocalPoint[] = [];
@@ -111,6 +113,7 @@ export const lineToElement = (
       x,
       y,
       strokeColor: color,
+      backgroundColor: background,
       roundness: { type: ROUNDNESS.PROPORTIONAL_RADIUS },
       points: local,
       polygon: isClosed,

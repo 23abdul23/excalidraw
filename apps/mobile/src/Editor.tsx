@@ -24,7 +24,7 @@ import { Canvas, createPicture, Picture } from "react-native-skia";
 
 import { scheduleOnRN } from "react-native-worklets";
 
-import { THEME } from "@excalidraw/common";
+import { COLOR_PALETTE, THEME } from "@excalidraw/common";
 import {
   getFrameLikeTitle,
   isFrameLikeElement,
@@ -52,7 +52,7 @@ import { arrowToElement } from "./arrows";
 import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
-import { getStrokeColor, setColor, toAndroidColor } from "./colors";
+import { getColor, setColor, toAndroidColor } from "./colors";
 import { pickPicture } from "./pickPicture";
 import {
   getAddedToFrame,
@@ -180,6 +180,7 @@ export const Editor = ({
     fingerDraws: false,
     keepsTool: true,
     hasPressure: false,
+    background: COLOR_PALETTE.transparent,
   });
   const [isTesting, setIsTesting] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -486,7 +487,10 @@ export const Editor = ({
             getShownElements(),
             position.value.scale,
           )
-        : { arrow: lineToElement(end, tool.color), changed: [] };
+        : {
+            arrow: lineToElement(end, tool.color, tool.background),
+            changed: [],
+          };
     editor.add(element, changed).catch(reportError);
     // drawn by now
     if (lineDraft.value?.isDone) {
@@ -652,7 +656,9 @@ export const Editor = ({
           selectedIds: selectedIds.current,
         },
       ),
-      getFillColor(tool.color),
+      tool.background === COLOR_PALETTE.transparent
+        ? getFillColor(tool.color)
+        : tool.background,
     );
     if (!result) {
       return;
@@ -757,6 +763,7 @@ export const Editor = ({
           keepRatio: tool.keepRatio,
           fromCenter: tool.fromCenter,
           color: tool.color,
+          background: tool.background,
           tapSlop: TAP_SLOP / position.value.scale,
         },
       );
@@ -1356,13 +1363,16 @@ export const Editor = ({
                   .transform(setPressure(getSelected(), hasPressure))
                   ?.catch(reportError)
               }
-              strokeColor={getStrokeColor(getSelected())}
-              onStrokeColor={(color) =>
+              colors={{
+                strokeColor: getColor(getSelected(), "strokeColor"),
+                backgroundColor: getColor(getSelected(), "backgroundColor"),
+              }}
+              onColor={(key, color) =>
                 editor
                   .transform(
                     setColor(
                       getSelected(),
-                      "strokeColor",
+                      key,
                       color,
                       editor.getElementsMap(),
                     ),

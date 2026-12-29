@@ -119,6 +119,7 @@ const styles = StyleSheet.create({
   palette: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
   column: { gap: 4 },
   swatch: { width: 28, height: 28, borderRadius: 6, borderWidth: 1 },
+  dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2 },
   // (no colour: a dashed red edge)
   transparent: {
     borderColor: "#e03131",
@@ -134,3 +135,51 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
 });
+
+/** A button with a colour that opens the sheet for it. */
+export const ColorButton = ({
+  title,
+  colorKey,
+  color,
+  isSelected,
+  onChange,
+}: {
+  title: string;
+  colorKey: ColorKey;
+  /** null if there are several */
+  color: string | null;
+  isSelected?: boolean;
+  onChange: (color: string) => void;
+}) => {
+  const ui = useUI();
+  const theme = useContext(ThemeContext);
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <Button
+        label={title}
+        isSelected={isSelected}
+        onPress={() => setIsOpen(true)}
+      >
+        <View
+          style={[
+            styles.dot,
+            { borderColor: ui.text },
+            color && color !== "transparent"
+              ? { backgroundColor: toShown(color, theme) }
+              : styles.transparent,
+          ]}
+        />
+      </Button>
+      {isOpen && (
+        <ColorSheet
+          title={title}
+          colorKey={colorKey}
+          color={color}
+          onChange={onChange}
+          onClose={() => setIsOpen(false)}
+        />
+      )}
+    </>
+  );
+};

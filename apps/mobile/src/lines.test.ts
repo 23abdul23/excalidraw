@@ -130,6 +130,7 @@ describe("lineToElement", () => {
       width: 100,
       height: 100,
       strokeColor: "#e03131",
+      backgroundColor: "transparent",
       polygon: false,
       points: [
         [0, 0],
@@ -145,7 +146,8 @@ describe("lineToElement", () => {
       lineToElement(
         { points: [0, 0, 100, 0, 100, 100, 0, 0], isClosed: true },
         "#000",
+        "#ffc9c9",
       ),
-    ).toMatchObject({ polygon: true });
+    ).toMatchObject({ polygon: true, backgroundColor: "#ffc9c9" });
   });
 });

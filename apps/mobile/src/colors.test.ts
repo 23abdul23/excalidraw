@@ -11,7 +11,7 @@ import {
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
-import { getPalette, getStrokeColor, setColor, toAndroidColor } from "./colors";
+import { getPalette, getColor, setColor, toAndroidColor } from "./colors";
 
 setCustomTextMetricsProvider({ getLineWidth: (text) => 10 * text.length });
 
@@ -37,14 +37,15 @@ describe("getPalette", () => {
   });
 });
 
-describe("getStrokeColor", () => {
+describe("getColor", () => {
   it("is the common colour, null if they differ, undefined without any", () => {
     const image = newImageElement({ type: "image", x: 0, y: 0 });
-    expect(getStrokeColor([box({ strokeColor: "#e03131" }), image])).toBe(
-      "#e03131",
-    );
-    expect(getStrokeColor([box({ strokeColor: "#e03131" }), box()])).toBeNull();
-    expect(getStrokeColor([image])).toBeUndefined();
+    const red = box({ strokeColor: "#e03131", backgroundColor: "#ffc9c9" });
+    expect(getColor([red, image], "strokeColor")).toBe("#e03131");
+    expect(getColor([red, image], "backgroundColor")).toBe("#ffc9c9");
+    expect(getColor([red, box()], "strokeColor")).toBeNull();
+    expect(getColor([image], "strokeColor")).toBeUndefined();
+    expect(getColor([image], "backgroundColor")).toBeUndefined();
   });
 });
 
@@ -85,6 +86,30 @@ describe("setColor", () => {
       arrayToMap([note]),
     );
     expect(changed.strokeColor).not.toBe("transparent");
+  });
+});
+
+describe("setColor for backgrounds", () => {
+  it("fills what has a background, and keeps a sticky note a note", () => {
+    const shape = box();
+    const image = newImageElement({ type: "image", x: 0, y: 0 });
+    const note = newStickyNoteElement({
+      type: "stickynote",
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+    });
+    const changed = setColor(
+      [shape, image, note],
+      "backgroundColor",
+      "transparent",
+      arrayToMap([shape, image, note]),
+    );
+    expect(changed.map(({ id }) => id)).toEqual([shape.id, note.id]);
+    expect(changed[0].backgroundColor).toBe("transparent");
+    // (a note is never see-through)
+    expect(changed[1].backgroundColor).not.toBe("transparent");
   });
 });
 

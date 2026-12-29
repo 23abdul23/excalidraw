@@ -38,14 +38,18 @@ export const getPalette = (key: ColorKey): PaletteColumn[] =>
     colors: typeof colors === "string" ? [colors] : colors,
   }));
 
-/** The stroke colour of the elements that have one: null if they differ,
- * undefined if none has one. */
-export const getStrokeColor = (
+const hasColor = (type: NonDeletedExcalidrawElement["type"], key: ColorKey) =>
+  key === "strokeColor" ? hasStrokeColor(type) : hasBackground(type);
+
+/** The colour of the elements that have one: null if they differ, undefined
+ * if none has one. */
+export const getColor = (
   elements: readonly NonDeletedExcalidrawElement[],
+  key: ColorKey,
 ) => {
   const colors = new Set(
     elements.flatMap((element) =>
-      hasStrokeColor(element.type) ? [element.strokeColor] : [],
+      hasColor(element.type, key) ? [element[key]] : [],
     ),
   );
   return colors.size === 0
@@ -73,11 +77,13 @@ export const setColor = (
         return element && !element.isDeleted
           ? (element as NonDeletedExcalidrawElement)
           : null;
-      }).filter(({ type }) => hasStrokeColor(type))
-    : elements.filter(({ type }) => hasBackground(type))
-  ).map((element) =>
-    newElementWith(element, getColorUpdate(element, key, color, elementsMap)),
-  );
+      })
+    : elements
+  )
+    .filter(({ type }) => hasColor(type, key))
+    .map((element) =>
+      newElementWith(element, getColorUpdate(element, key, color, elementsMap)),
+    );
 
 /**
  * The colour as Android's Color.parseColor reads it (#RRGGBB, or #AARRGGBB

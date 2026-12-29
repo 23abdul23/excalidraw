@@ -83,6 +83,8 @@ export const shapeToElement = (
     keepRatio: boolean;
     fromCenter: boolean;
     color: string;
+    /** "transparent" (the default) for none */
+    background?: string;
     tapSlop: number;
   },
 ): NonDeletedExcalidrawElement => {
@@ -111,6 +113,7 @@ export const shapeToElement = (
     width,
     height,
     strokeColor: options.color,
+    backgroundColor: options.background ?? "transparent",
   });
   // (the website's default edges are round, but an ellipse has none)
   return kind === "ellipse"

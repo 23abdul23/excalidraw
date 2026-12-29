@@ -50,7 +50,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 ### Style
 
 - [x] S01 Stroke colour: swatches in the bar; full picker with hex in a bottom sheet. The toolbar keeps the website's five quick colours; "More colours" opens a bottom sheet with the website's whole stroke palette (each colour with its shades) and a field for any colour code (hex or a CSS name, checked by the engine's normalizeInputColor). For a selection, "Stroke colour" in the selection bar opens the same sheet and recolours what has a stroke, with the labels of shapes, as one undo step (the website's changeStrokeColor, sticky notes kept readable). The native live ink gets the colour in a form Android reads. Not built: recently used colours (the website lists the custom colours of the drawing; S03 pins colours)
-- [ ] S02 Background colour: same
+- [x] S02 Background colour: same. With the rectangle, diamond, ellipse, line and fill tools, the toolbar shows the website's five background picks (for Fill its bucket picks, white first) and a "Background" button that opens the whole background palette with a colour field. New shapes and lines get it (a line shows it once closed); Fill uses it, or the light shade of the pen colour while it is "no background". For a selection, "Background" in the selection bar fills what has a background (the website's changeBackgroundColor; a sticky note never becomes see-through), as one undo step
 - [ ] S05 Fill style: segmented control
 - [ ] S06 Stroke width: segmented control
 - [ ] S07 Stroke style (solid, dashed, dotted): segmented control

@@ -1,8 +1,12 @@
 import { useContext, useState } from "react";
+import {
+  BUCKET_FILL_BACKGROUND_PICKS,
+  DEFAULT_ELEMENT_BACKGROUND_PICKS,
+} from "@excalidraw/common";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
-import { ColorSheet } from "./ColorSheet";
+import { ColorButton, ColorSheet } from "./ColorSheet";
 import { DragOut } from "./DragOut";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
@@ -54,7 +58,17 @@ export type Tool = Pen & {
   keepsTool: boolean;
   /** the pen's strokes get wider where it presses harder */
   hasPressure: boolean;
+  /** of new shapes and lines, and of fills ("transparent": none) */
+  background: string;
 };
+
+/** whether the tool draws what has a background */
+export const hasToolBackground = (kind: Tool["kind"]) =>
+  kind === "rectangle" ||
+  kind === "diamond" ||
+  kind === "ellipse" ||
+  kind === "line" ||
+  kind === "fill";
 
 type Props = {
   tool: Tool;
@@ -257,6 +271,42 @@ export const Toolbar = ({
           />
         )}
       </View>
+      {hasToolBackground(tool.kind) && (
+        <View style={styles.group} accessibilityRole="radiogroup">
+          {(tool.kind === "fill"
+            ? BUCKET_FILL_BACKGROUND_PICKS
+            : DEFAULT_ELEMENT_BACKGROUND_PICKS
+          ).map((color) => (
+            <Button
+              key={color}
+              label={
+                color === "transparent"
+                  ? "No background"
+                  : `Background ${color}`
+              }
+              isSelected={tool.background === color}
+              onPress={() => onToolChange({ ...tool, background: color })}
+            >
+              <View
+                style={[
+                  styles.color,
+                  styles.square,
+                  { borderColor: ui.muted },
+                  color === "transparent"
+                    ? styles.none
+                    : { backgroundColor: toShown(color, theme) },
+                ]}
+              />
+            </Button>
+          ))}
+          <ColorButton
+            title="Background"
+            colorKey="backgroundColor"
+            color={tool.background}
+            onChange={(background) => onToolChange({ ...tool, background })}
+          />
+        </View>
+      )}
       <View style={styles.group} accessibilityRole="radiogroup">
         {PEN_WIDTHS.map(({ name, width }) => (
           <Button
@@ -328,6 +378,9 @@ const styles = StyleSheet.create({
   },
   color: { width: 24, height: 24, borderRadius: 12 },
   more: { borderWidth: 2, borderStyle: "dashed" },
+  square: { borderRadius: 4, borderWidth: 1 },
+  // (no background: a dashed red edge, as in the colour sheet)
+  none: { borderColor: "#e03131", borderStyle: "dashed", borderWidth: 2 },
   width: { width: 24, borderRadius: 4 },
   // as wide for both texts, so that the bar doesn't move after every stroke
   status: { width: 72, fontSize: 16 },

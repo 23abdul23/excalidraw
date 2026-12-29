@@ -31,6 +31,17 @@ describe("shapeToElement", () => {
     tapSlop: 5,
   };
 
+  it("fills a shape with the tool's background, none by default", () => {
+    const at = { x: 0, y: 0 };
+    expect(shapeToElement("ellipse", at, at, options).backgroundColor).toBe(
+      "transparent",
+    );
+    expect(
+      shapeToElement("ellipse", at, at, { ...options, background: "#a5d8ff" })
+        .backgroundColor,
+    ).toBe("#a5d8ff");
+  });
+
   it("makes the shape dragged, in the pen's colour, with round edges", () => {
     const element = shapeToElement(
       "rectangle",
