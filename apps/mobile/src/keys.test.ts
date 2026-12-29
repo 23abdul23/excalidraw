@@ -30,6 +30,7 @@ it("knows the website's commands", () => {
   expect(press("SLASH", { shift: true })).toEqual({ command: "help" });
   expect(press("Z", { alt: true })).toEqual({ command: "zen" });
   expect(press("F", { ctrl: true })).toEqual({ command: "search" });
+  expect(press("P", { ctrl: true })).toEqual({ command: "commands" });
   // (a letter with Ctrl is no tool)
   expect(press("R", { ctrl: true })).toBeNull();
 });

@@ -21,7 +21,8 @@ export type KeyCommand =
         | "snapping"
         | "stats"
         | "help"
-        | "search";
+        | "search"
+        | "commands";
     };
 
 /** the website's tool keys (a letter, and a number for the first ones) */
@@ -79,6 +80,9 @@ export const getKeyCommand = ({
         return { command: "grid" };
       case "F":
         return { command: "search" };
+      case "SLASH":
+      case "P":
+        return { command: "commands" };
       default:
         return null;
     }
@@ -126,6 +130,7 @@ export const KEYS_HELP: [string, string][] = [
   ["Shift+1", "Fit all, or the selection"],
   ["Ctrl+'", "Grid"],
   ["Ctrl+F", "Search"],
+  ["Ctrl+/ or Ctrl+P", "Command palette"],
   ["Alt+S, Alt+Z, Alt+R, Alt+/", "Snapping, zen mode, view mode, stats"],
   ["?", "This help"],
 ];

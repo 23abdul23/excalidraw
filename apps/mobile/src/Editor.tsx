@@ -130,7 +130,8 @@ import { MainMenu } from "./MainMenu";
 import { CanvasColors, getPaperColor } from "./CanvasColors";
 import { StatsPanel } from "./StatsPanel";
 import { getStats, setStat } from "./stats";
-import { getToolHint } from "./toolHints";
+import { getToolHint, TOOL_NAMES } from "./toolHints";
+import { CommandPalette } from "./CommandPalette";
 import { HelpSheet } from "./HelpSheet";
 import { getKeyCommand, KEYS_HELP } from "./keys";
 import { search } from "./search";
@@ -165,6 +166,7 @@ import type { SnapTargets } from "./snapping";
 import type { MainMenuItem } from "./MainMenu";
 import type { FileNote } from "./FileSheet";
 import type { Document } from "../modules/files";
+import type { Command } from "./CommandPalette";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
 
@@ -252,6 +254,8 @@ export const Editor = ({
   const [isHelp, setIsHelp] = useState(false);
   /** L03: the search field is open */
   const [isSearching, setIsSearching] = useState(false);
+  /** L05: the command palette is open */
+  const [isPalette, setIsPalette] = useState(false);
   /** V01: what is drawn or moved snaps to it; 0 without the grid */
   const gridSize = useSharedValue(0);
   /** V02: what a move snaps to, from when it starts */
@@ -830,6 +834,7 @@ export const Editor = ({
       stats: () => setIsStats(!isStats),
       help: () => setIsHelp(!isHelp),
       search: () => setIsSearching(true),
+      commands: () => setIsPalette(true),
     };
     if (found.command in views) {
       views[found.command]();
@@ -1199,6 +1204,7 @@ export const Editor = ({
     },
     { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
     { label: "Search", onPress: () => setIsSearching(true) },
+    { label: "Command palette", onPress: () => setIsPalette(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     {
@@ -1234,6 +1240,43 @@ export const Editor = ({
       },
     },
   ];
+
+  /** L05: what the palette lists; only what doesn't change the drawing in
+   * view mode */
+  const getCommands = (): Command[] =>
+    [
+      ...(isViewMode
+        ? []
+        : [
+            ...TOOL_NAMES.map(([kind, label]) => ({
+              label,
+              onPress: () => changeTool({ ...tool, kind }),
+            })),
+            { label: "Undo", onPress: () => editor.undo() },
+            { label: "Redo", onPress: () => editor.redo() },
+            ...(hasSelection
+              ? [{ label: "Delete", onPress: deleteSelected }]
+              : []),
+            ...menuItems.filter(({ label }) => label !== "Delete"),
+            { label: "Photo", onPress: () => addPicture("photos") },
+            { label: "Camera", onPress: () => addPicture("camera") },
+            { label: "Web embed", onPress: askForLink },
+          ]),
+      { label: "Zoom in", onPress: () => zoom(1) },
+      { label: "Zoom out", onPress: () => zoom(-1) },
+      { label: hasSelection ? "Fit selection" : "Fit all", onPress: fit },
+      ...mainMenuItems.filter(
+        ({ label }) =>
+          !isViewMode || !["Clear canvas", "View mode"].includes(label),
+      ),
+      ...(isViewMode
+        ? [{ label: "Exit view mode", onPress: () => setIsViewMode(false) }]
+        : []),
+    ].filter(
+      // (once each)
+      (command, i, all) =>
+        all.findIndex(({ label }) => label === command.label) === i,
+    );
 
   /** ids of the elements that the selection shows while they're moved */
   const hidden = useRef<string[]>([]);
@@ -1875,6 +1918,12 @@ export const Editor = ({
                 }
               }}
               onClose={() => setIsSearching(false)}
+            />
+          )}
+          {isPalette && (
+            <CommandPalette
+              commands={getCommands()}
+              onClose={() => setIsPalette(false)}
             />
           )}
           {isHelp && (

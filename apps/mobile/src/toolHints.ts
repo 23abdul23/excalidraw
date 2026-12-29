@@ -38,3 +38,22 @@ export const getToolHint = (
       return "Drag to draw the shape, or tap for one of the default size";
   }
 };
+
+/** every tool's name, as the toolbar shows it (for the command palette) */
+export const TOOL_NAMES: [Tool["kind"], string][] = [
+  ["pen", "Pen"],
+  ["eraser", "Eraser"],
+  ["select", "Select"],
+  ["hand", "Hand"],
+  ["rectangle", "Rectangle"],
+  ["diamond", "Diamond"],
+  ["ellipse", "Ellipse"],
+  ["stickynote", "Sticky note"],
+  ["frame", "Frame"],
+  ["line", "Line"],
+  ["arrow", "Arrow"],
+  ["text", "Text"],
+  ["autoshape", "Draw to shape"],
+  ["fill", "Fill"],
+  ["laser", "Laser"],
+];
