@@ -33,6 +33,8 @@ export type Tool = Pen & {
   /** a shape, line or arrow tool stays on after drawing; else Select takes
    * over with what was drawn selected */
   keepsTool: boolean;
+  /** the pen's strokes get wider where it presses harder */
+  hasPressure: boolean;
 };
 
 type Props = {
@@ -180,6 +182,15 @@ export const Toolbar = ({
           </Button>
         ))}
       </View>
+      {tool.kind === "pen" && (
+        <Button
+          label="Pressure"
+          isSelected={tool.hasPressure}
+          onPress={() =>
+            onToolChange({ ...tool, hasPressure: !tool.hasPressure })
+          }
+        />
+      )}
       <Button
         label="Finger draws"
         isSelected={tool.fingerDraws}

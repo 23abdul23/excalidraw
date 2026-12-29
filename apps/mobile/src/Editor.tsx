@@ -77,6 +77,7 @@ import {
   zoomAround,
 } from "./zoom";
 import { moveSelected, transformSelected } from "./transform";
+import { getPressure, setPressure } from "./style";
 
 import type {
   PagePosition,
@@ -143,9 +144,9 @@ export const Editor = ({
     isBox: false,
     fingerDraws: false,
     keepsTool: true,
+    hasPressure: false,
   });
   const [isTesting, setIsTesting] = useState(false);
-  const [hasPressure, setHasPressure] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   /** around everything shown so far; it only grows */
   const [elementBounds, setElementBounds] = useState(HOME);
@@ -356,6 +357,8 @@ export const Editor = ({
     });
     selectedIds.current = new Set(elements.map(({ id }) => id));
     setHasSelection(elements.length > 0);
+    // (the selection bar shows the properties of what is selected)
+    refresh();
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
@@ -519,6 +522,9 @@ export const Editor = ({
     setMenuAt({ x, y });
   });
 
+  const getSelected = () =>
+    [...selectedIds.current].flatMap((id) => editor.getElement(id) ?? []);
+
   const deleteSelected = () => {
     editor.delete([...selectedIds.current])?.catch(reportError);
     setSelection([]);
@@ -665,7 +671,7 @@ export const Editor = ({
     received.current.points += points.length / 3;
     // the pen's copy stays until the stroke is saved
     editor
-      .add(strokeToElement(points, hasPressure, tool))
+      .add(strokeToElement(points, tool.hasPressure, tool))
       .then(() => penRef.current?.release(id))
       .catch(reportError);
   };
@@ -881,8 +887,8 @@ export const Editor = ({
           <AnimatedPenView
             ref={penRef}
             style={StyleSheet.absoluteFill}
-            brushWidth={getBrushWidth(tool.width, hasPressure)}
-            pressurePen={hasPressure}
+            brushWidth={getBrushWidth(tool.width, tool.hasPressure)}
+            pressurePen={tool.hasPressure}
             inkColor={toShown(tool.color, theme)}
             eraser={tool.kind === "eraser"}
             mode={
@@ -935,6 +941,12 @@ export const Editor = ({
               move={selectionMove}
               view={size}
               onDelete={deleteSelected}
+              hasPressure={getPressure(getSelected())}
+              onPressure={(hasPressure) =>
+                editor
+                  .transform(setPressure(getSelected(), hasPressure))
+                  ?.catch(reportError)
+              }
             />
           )}
           {menuAt && (
@@ -955,8 +967,6 @@ export const Editor = ({
                 ...received.current,
                 onPage: shown.current.size + generated.current.length,
               })}
-              hasPressure={hasPressure}
-              onTogglePressure={() => setHasPressure(!hasPressure)}
               onClear={clearGenerated}
               onGenerate={generate}
               onReset={() => {

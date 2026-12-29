@@ -27,8 +27,6 @@ type Props = {
   penRef: RefObject<PenViewRef | null>;
   /** what has arrived from the pen */
   getReceived: () => { strokes: number; points: number; onPage: number };
-  hasPressure: boolean;
-  onTogglePressure: () => void;
   onClear: () => void;
   onGenerate: () => void;
   onReset: () => void;
@@ -38,8 +36,6 @@ type Props = {
 export const TestPanel = ({
   penRef,
   getReceived,
-  hasPressure,
-  onTogglePressure,
   onClear,
   onGenerate,
   onReset,
@@ -96,10 +92,6 @@ export const TestPanel = ({
       <Button
         label={`Block JavaScript: ${BLOCK_COUNT} x 500 ms`}
         onPress={blockJavaScript}
-      />
-      <Button
-        label={`Pen: ${hasPressure ? "pressure" : "constant width"}`}
-        onPress={onTogglePressure}
       />
       <Button label="Reset counters" onPress={onReset} />
       <Button label="Remove the added strokes" onPress={onClear} />

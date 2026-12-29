@@ -20,12 +20,17 @@ export const SelectionBar = ({
   move,
   view,
   onDelete,
+  hasPressure,
+  onPressure,
 }: {
   boxes: SharedValue<SelectionBox[]>;
   position: SharedValue<PagePosition>;
   move: SharedValue<SelectionMove | null>;
   view: { width: number; height: number };
   onDelete: () => void;
+  /** of the selected strokes; null without strokes */
+  hasPressure: boolean | null;
+  onPressure: (hasPressure: boolean) => void;
 }) => {
   const ui = useUI();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -51,6 +56,13 @@ export const SelectionBar = ({
       accessibilityRole="toolbar"
       accessibilityLabel="Selection"
     >
+      {hasPressure !== null && (
+        <Button
+          label="Pressure"
+          isSelected={hasPressure}
+          onPress={() => onPressure(!hasPressure)}
+        />
+      )}
       <Button label="Delete" onPress={onDelete} />
     </Animated.View>
   );
