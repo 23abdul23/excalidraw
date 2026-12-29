@@ -1114,13 +1114,16 @@ export const Editor = ({
     }
     if ("tool" in found) {
       if (!isViewMode) {
-        changeTool({ ...tool, kind: found.tool });
+        // (A is the plain arrow, as on the website)
+        changeTool({ ...tool, kind: found.tool, isDoubleArrow: false });
       }
       return;
     }
     const edits: Record<string, () => void> = {
       // (SD12)
       lasso: () => changeTool({ ...tool, kind: "select", isBox: false }),
+      doubleArrow: () =>
+        changeTool({ ...tool, kind: "arrow", isDoubleArrow: true }),
       undo: () => editor.undo(),
       redo: () => editor.redo(),
       delete: deleteSelected,
@@ -2721,13 +2724,26 @@ export const Editor = ({
               <ComponentBar
                 edge={barEdge}
                 tools={
-                  <Button
-                    label="Lasso"
-                    isSelected={tool.kind === "select" && !tool.isBox}
-                    onPress={() =>
-                      changeTool({ ...tool, kind: "select", isBox: false })
-                    }
-                  />
+                  <>
+                    <Button
+                      label="Lasso"
+                      isSelected={tool.kind === "select" && !tool.isBox}
+                      onPress={() =>
+                        changeTool({ ...tool, kind: "select", isBox: false })
+                      }
+                    />
+                    <Button
+                      label="Double arrow"
+                      isSelected={tool.kind === "arrow" && !!tool.isDoubleArrow}
+                      onPress={() =>
+                        changeTool({
+                          ...tool,
+                          kind: "arrow",
+                          isDoubleArrow: true,
+                        })
+                      }
+                    />
+                  </>
                 }
                 onPlace={placeAtCenter}
                 onDrag={dragComponent}

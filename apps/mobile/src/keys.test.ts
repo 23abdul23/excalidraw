@@ -29,6 +29,7 @@ it("knows the website's commands", () => {
   expect(press("1", { shift: true })).toEqual({ command: "fit" });
   expect(press("SLASH", { shift: true })).toEqual({ command: "help" });
   expect(press("L", { shift: true })).toEqual({ command: "lasso" });
+  expect(press("D", { shift: true })).toEqual({ command: "doubleArrow" });
   expect(press("Z", { alt: true })).toEqual({ command: "zen" });
   expect(press("F", { ctrl: true })).toEqual({ command: "search" });
   expect(press("P", { ctrl: true })).toEqual({ command: "commands" });
