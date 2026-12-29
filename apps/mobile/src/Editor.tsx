@@ -54,6 +54,7 @@ import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
 import { getColor, setColor, toAndroidColor } from "./colors";
+import { copyStyles, hasCopiedStyles, pasteStyles } from "./copyStyles";
 import {
   DEFAULT_ITEM_STYLE,
   getProperty,
@@ -1004,6 +1005,24 @@ export const Editor = ({
     ? [
         { label: "Delete", onPress: deleteSelected },
         { label: "Lock", onPress: () => lock(selectedIds.current, true) },
+        // S11
+        {
+          label: "Copy styles",
+          onPress: () => copyStyles(getSelected()[0], getShownElements()),
+        },
+        ...(hasCopiedStyles()
+          ? [
+              {
+                label: "Paste styles",
+                onPress: () =>
+                  editor
+                    .transform(
+                      pasteStyles(selectedIds.current, getShownElements()),
+                    )
+                    ?.catch(reportError),
+              },
+            ]
+          : []),
       ]
     : menuAt?.lockedIds?.size
     ? [{ label: "Unlock", onPress: () => lock(menuAt.lockedIds!, false) }]
