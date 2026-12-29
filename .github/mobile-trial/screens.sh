@@ -51,6 +51,9 @@ p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
 # a point of the gallery's page (1000 units wide, below a toolbar of ~15% of the width)
 g() { echo $(( w * $1 / 1000 )) $(( w * 15 / 100 + w * $2 / 1000 )); }
 
+# a link sent while the app still loads its JavaScript is dropped: start the
+# app cold with the first one
+adb shell am force-stop "$APP_ID"
 # the remote shell would glob the `?` and run the `&` of the link, so it is quoted for it too
 for part in 1 2 3; do
   link "'excalli://demo/gallery?part=$part'"
