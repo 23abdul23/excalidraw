@@ -3,7 +3,10 @@ import { expect, it } from "vitest";
 
 import { arrowToElement } from "./arrows";
 
-import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  ExcalidrawArrowElement,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
 
 // SD08: arrows drawn one after another, as in a diagram
 it("never grabs or binds to the arrow drawn before", () => {
@@ -31,6 +34,6 @@ it("never grabs or binds to the arrow drawn before", () => {
     1,
   );
   expect(second.arrow.id).not.toBe(first.arrow.id);
-  expect(second.arrow.startBinding).toBeNull();
+  expect((second.arrow as ExcalidrawArrowElement).startBinding).toBeNull();
   expect(second.changed.map(({ id }) => id)).not.toContain(first.arrow.id);
 });
