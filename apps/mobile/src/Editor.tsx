@@ -122,6 +122,8 @@ import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { MainMenu } from "./MainMenu";
 import { CanvasColors, getPaperColor } from "./CanvasColors";
+import { StatsPanel } from "./StatsPanel";
+import { getStats, setStat } from "./stats";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -224,6 +226,8 @@ export const Editor = ({
   const [isZen, setIsZen] = useState(false);
   /** V04: read only: the pen scrolls, nothing changes; for this session */
   const [isViewMode, setIsViewMode] = useState(false);
+  /** V07: the stats panel is open */
+  const [isStats, setIsStats] = useState(false);
   /** V01: what is drawn or moved snaps to it; 0 without the grid */
   const gridSize = useSharedValue(0);
   /** V02: what a move snaps to, from when it starts */
@@ -1036,6 +1040,7 @@ export const Editor = ({
       isOn: settings.isSnapping,
       onPress: () => changeSettings({ isSnapping: !settings.isSnapping }),
     },
+    { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     {
       label: "View mode",
@@ -1652,6 +1657,28 @@ export const Editor = ({
                 }}
               />
             </MainMenu>
+          )}
+          {isStats && !isZen && !isViewMode && (
+            <StatsPanel
+              stats={getStats(getSelected(), editor.getElementsMap())}
+              elementCount={
+                selectedIds.current.size || getShownElements().length
+              }
+              onChange={(key, value) =>
+                editor
+                  .transform(
+                    setStat(
+                      getShownElements(),
+                      selectedIds.current,
+                      key,
+                      value,
+                      position.value.scale,
+                    ),
+                  )
+                  ?.catch(reportError)
+              }
+              onClose={() => setIsStats(false)}
+            />
           )}
           {isTesting && (
             <TestPanel
