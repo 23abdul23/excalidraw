@@ -116,7 +116,7 @@ import {
   toPieSlice,
 } from "./pieSlice";
 import { drawArcHandles, getArcHandleAt } from "./render/drawArcHandles";
-import type { ArcDrag, ArcHandles } from "./render/drawArcHandles";
+
 import {
   canWrapInFrame,
   getFrameContents,
@@ -159,6 +159,9 @@ import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
 import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { colorPins, toPins } from "./pins";
+import { getColorAt, setEyedropper, useEyedropper } from "./eyedropper";
+import { EyedropperBar } from "./EyedropperBar";
+import { drawLoupe } from "./render/drawLoupe";
 import { MainMenu } from "./MainMenu";
 import { CanvasColors, getPaperColor } from "./CanvasColors";
 import { StatsPanel } from "./StatsPanel";
@@ -173,6 +176,8 @@ import { Minimap } from "./Minimap";
 import { ComponentBar } from "./ComponentBar";
 import { offsetRepeat, placeComponent } from "./systemDesign";
 import { getComponentPicture } from "./render/componentPreview";
+
+import type { ArcDrag, ArcHandles } from "./render/drawArcHandles";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -400,6 +405,16 @@ export const Editor = ({
   const croppingId = useRef<string | null>(null);
   const [isCropping, setIsCropping] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
+  // S04: picking a colour from the page, and where the pen is meanwhile
+  const eyedropper = useEyedropper();
+  const isEyedropping = useSharedValue(false);
+  const eyedropAt = useSharedValue<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    isEyedropping.value = !!eyedropper;
+    eyedropAt.value = null;
+  }, [eyedropper, isEyedropping, eyedropAt]);
+  // (not for the next note)
+  useEffect(() => () => setEyedropper(null), []);
 
   const [cache] = useState(
     () =>
@@ -868,6 +883,20 @@ export const Editor = ({
       editor.add(result.add, [], result.belowId).catch(reportError);
     }
   };
+
+  const pickColorAt = useStable((x: number, y: number, isFinger: boolean) => {
+    const color =
+      eyedropper &&
+      getColorAt(getShownElements(), { x, y }, eyedropper.key, {
+        zoom: position.value.scale,
+        isFinger,
+      });
+    // (nothing there: try again)
+    if (eyedropper && color) {
+      setEyedropper(null);
+      eyedropper.onPick(color);
+    }
+  });
 
   const onTap = useStable((x: number, y: number) =>
     tool.kind === "fill" ? fillAt(x, y) : tapText(x, y),
@@ -1852,6 +1881,15 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
+        if (isEyedropping.value) {
+          if (phase === "up" || phase === "tap") {
+            eyedropAt.value = null;
+            scheduleOnRN(pickColorAt, x, y, isFinger);
+          } else {
+            eyedropAt.value = { x, y };
+          }
+          return;
+        }
         if (isLaser.value) {
           if ((phase === "down" || phase === "move") && !isFinger) {
             laserTrail.value = addLaserPoint(
@@ -2113,6 +2151,16 @@ export const Editor = ({
     }),
   );
 
+  const loupe = useDerivedValue(() =>
+    createPicture((canvas) =>
+      drawLoupe(canvas, eyedropAt.value, layers.value, position.value, {
+        height: size.height,
+        page,
+        colors,
+      }),
+    ),
+  );
+
   const warning = WARNINGS[editor.status];
   const unknown = editor.unknownCount;
 
@@ -2172,7 +2220,9 @@ export const Editor = ({
             inkColor={toAndroidColor(toShown(tool.color, theme))}
             eraser={tool.kind === "eraser"}
             mode={
-              isViewMode
+              eyedropper
+                ? "point"
+                : isViewMode
                 ? "pan"
                 : tool.kind === "select" ||
                   tool.kind === "line" ||
@@ -2202,6 +2252,14 @@ export const Editor = ({
               isViewMode ? null : fingers === 2 ? editor.undo() : editor.redo()
             }
           />
+          {eyedropper && (
+            <>
+              <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Picture picture={loupe} />
+              </Canvas>
+              <EyedropperBar />
+            </>
+          )}
           {(isZen || isViewMode) && (
             <View style={styles.exit}>
               <Button

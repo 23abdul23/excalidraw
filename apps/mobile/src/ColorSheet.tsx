@@ -13,6 +13,7 @@ import { Button } from "./Button";
 import { getPalette } from "./colors";
 import { PinnedColors } from "./PinnedColors";
 import { colorPins, togglePin } from "./pins";
+import { setEyedropper } from "./eyedropper";
 import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { ColorKey } from "./colors";
@@ -102,6 +103,13 @@ export const ColorSheet = ({
             autoCorrect={false}
             accessibilityLabel="Colour code"
             style={[styles.input, { color: ui.text, borderColor: ui.muted }]}
+          />
+          <Button
+            label="Pick from the page"
+            onPress={() => {
+              onClose();
+              setEyedropper({ key: colorKey, onPick: onChange });
+            }}
           />
           <Button
             label="Use"
