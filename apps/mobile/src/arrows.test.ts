@@ -37,6 +37,20 @@ describe("arrowToElement", () => {
     expect(changed).toEqual([]);
   });
 
+  it("R04: has a head at each end as a double arrow", () => {
+    const { arrow } = arrowToElement(
+      { points: [500, 500, 700, 500], isClosed: false },
+      "#1e1e1e",
+      shapes,
+      1,
+      true,
+    );
+    expect(arrow).toMatchObject({
+      startArrowhead: "arrow",
+      endArrowhead: "arrow",
+    });
+  });
+
   it("binds its ends to the shapes they are on, which list it", () => {
     const { arrow, changed } = arrowToElement(
       { points: [50, 50, 350, 50], isClosed: false },

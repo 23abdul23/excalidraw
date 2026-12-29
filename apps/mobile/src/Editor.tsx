@@ -720,6 +720,7 @@ export const Editor = ({
             tool.color,
             getShownElements(),
             position.value.scale,
+            tool.isDoubleArrow,
           )
         : {
             arrow: lineToElement(end, tool.color, tool.background),

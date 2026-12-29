@@ -82,7 +82,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [ ] R03 Arrowheads, start and end: grid picker in a sheet; swap button
 - [ ] R05 Edit the points of a line or arrow: double tap to start; tap a midpoint to add; long press a point to delete; 24 dp targets
 - [ ] R06 Move an elbow arrow's segment: drag its midpoint
-- [ ] R04 Double-sided arrow tool: its own button
+- [x] R04 Double-sided arrow tool: its own button. "Double arrow" in the toolbar, next to "Arrow", draws the same arrow with an arrowhead at the start too (`Tool.isDoubleArrow`, which `arrowToElement` takes). Shortcut: the command palette lists only "Arrow"
 - [ ] R07 Flowchart: four "+" knobs around a selected shape; tap adds a linked shape in that direction, drag places it
 
 ### Arrange

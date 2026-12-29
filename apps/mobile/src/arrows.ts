@@ -27,6 +27,8 @@ export const arrowToElement = (
   color: string,
   elements: readonly NonDeletedExcalidrawElement[],
   zoom: number,
+  /** R04: an arrowhead at the start too */
+  isDoubleArrow = false,
 ) => {
   const [x, y] = points;
   const local: LocalPoint[] = [];
@@ -40,6 +42,7 @@ export const arrowToElement = (
       y,
       strokeColor: color,
       roundness: { type: ROUNDNESS.PROPORTIONAL_RADIUS },
+      startArrowhead: isDoubleArrow ? "arrow" : null,
       endArrowhead: "arrow",
       points: local,
     }),

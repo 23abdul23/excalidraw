@@ -59,6 +59,8 @@ export type Tool = Pen & {
   isBox: boolean;
   /** one finger writes like the pen (palms may then write too) */
   fingerDraws: boolean;
+  /** R04: the arrow tool draws arrowheads at both ends */
+  isDoubleArrow?: boolean;
   /** a shape, line or arrow tool stays on after drawing; else Select takes
    * over with what was drawn selected */
   keepsTool: boolean;
@@ -176,8 +178,13 @@ export const Toolbar = ({
         />
         <Button
           label="Arrow"
-          isSelected={tool.kind === "arrow"}
-          onPress={() => choose({ kind: "arrow" })}
+          isSelected={tool.kind === "arrow" && !tool.isDoubleArrow}
+          onPress={() => choose({ kind: "arrow", isDoubleArrow: false })}
+        />
+        <Button
+          label="Double arrow"
+          isSelected={tool.kind === "arrow" && !!tool.isDoubleArrow}
+          onPress={() => choose({ kind: "arrow", isDoubleArrow: true })}
         />
         <Button
           label="Text"
