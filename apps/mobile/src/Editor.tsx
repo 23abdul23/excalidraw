@@ -29,6 +29,7 @@ import { drawSelection } from "./render/drawSelection";
 import { drawDraft, drawLineDraft } from "./render/drawDraft";
 import { lineStep, lineToElement } from "./lines";
 import { textToElement } from "./texts";
+import { sketchToShape } from "./autoshape";
 import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { shapeToElement } from "./shapes";
@@ -714,11 +715,27 @@ export const Editor = ({
     }
     received.current.strokes++;
     received.current.points += points.length / 3;
+    // a sketch that looks like no shape stays a stroke
+    const shape =
+      tool.kind === "autoshape"
+        ? sketchToShape(
+            points,
+            tool.color,
+            getShownElements(),
+            position.value.scale,
+          )
+        : null;
     // the pen's copy stays until the stroke is saved
     editor
-      .add(strokeToElement(points, tool.hasPressure, tool))
+      .add(
+        shape?.element ?? strokeToElement(points, tool.hasPressure, tool),
+        shape?.changed,
+      )
       .then(() => penRef.current?.release(id))
       .catch(reportError);
+    if (shape) {
+      afterDrawing(shape.element.id);
+    }
   };
 
   // Worklets catch their own errors: release builds would close the app.

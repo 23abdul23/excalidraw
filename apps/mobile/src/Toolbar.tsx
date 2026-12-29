@@ -27,6 +27,8 @@ export type Tool = Pen & {
     | "line"
     | "arrow"
     | "text"
+    /** the pen's sketch becomes the shape it looks like */
+    | "autoshape"
     | ShapeKind;
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
@@ -72,7 +74,8 @@ export const Toolbar = ({
         isShape(tool.kind) ||
         tool.kind === "line" ||
         tool.kind === "arrow" ||
-        tool.kind === "text"
+        tool.kind === "text" ||
+        tool.kind === "autoshape"
           ? tool.kind
           : "pen",
       ...change,
@@ -123,6 +126,11 @@ export const Toolbar = ({
           isSelected={tool.kind === "text"}
           onPress={() => choose({ kind: "text" })}
         />
+        <Button
+          label="Draw to shape"
+          isSelected={tool.kind === "autoshape"}
+          onPress={() => choose({ kind: "autoshape" })}
+        />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (
         <View style={styles.group}>
@@ -161,7 +169,8 @@ export const Toolbar = ({
       {(isShape(tool.kind) ||
         tool.kind === "line" ||
         tool.kind === "arrow" ||
-        tool.kind === "text") && (
+        tool.kind === "text" ||
+        tool.kind === "autoshape") && (
         <Button
           label="Keep tool"
           isSelected={tool.keepsTool}
