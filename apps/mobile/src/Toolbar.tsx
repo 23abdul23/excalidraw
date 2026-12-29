@@ -9,7 +9,7 @@ import type { SaveStatus } from "./noteEditor";
 import type { Pen } from "./strokes";
 
 export type Tool = Pen & {
-  kind: "pen" | "eraser" | "select";
+  kind: "pen" | "eraser" | "select" | "hand";
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
   /** resizing keeps the width to height ratio (Shift on the website) */
@@ -61,6 +61,11 @@ export const Toolbar = ({
           label="Select"
           isSelected={tool.kind === "select"}
           onPress={() => choose({ kind: "select" })}
+        />
+        <Button
+          label="Hand"
+          isSelected={tool.kind === "hand"}
+          onPress={() => choose({ kind: "hand" })}
         />
       </View>
       {tool.kind === "select" && (

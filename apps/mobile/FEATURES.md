@@ -30,7 +30,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 ### Tools
 
 - [x] T08 Lasso: the pen draws the loop; the default selection for the pen. In Select, a pen drag on the paper draws a loop (on the UI thread, JavaScript only at lift); it selects by the website's own rules (its `lasso/utils.ts`, through the `excalidraw-lasso` alias): elements wholly inside and not crossed, groups only whole; the side button or "Add to selection" adds. A "Box select" toggle brings back the box
-- [ ] T07 Hand tool: lets the pen pan
+- [x] T07 Hand tool: lets the pen pan. "Hand" in the toolbar: the pen scrolls and flings like a finger (native "pan" mode); fingers still scroll and zoom, a still pen or finger opens the long-press menu
 - [ ] T01 Rectangle, diamond, ellipse: pen drag draws; "keep ratio" toggle; a tap places a default size
 - [ ] T02 Line, with several points and closed polygons: tap points, double tap or "Done" ends, ending on the first point closes it
 - [ ] T03 Arrow: pen drag; binds to shapes

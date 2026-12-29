@@ -739,7 +739,13 @@ export const Editor = ({
             pressurePen={hasPressure}
             inkColor={toShown(tool.color, theme)}
             eraser={tool.kind === "eraser"}
-            mode={tool.kind === "select" ? "point" : "ink"}
+            mode={
+              tool.kind === "select"
+                ? "point"
+                : tool.kind === "hand"
+                ? "pan"
+                : "ink"
+            }
             fingerDraws={tool.fingerDraws}
             eraserWidth={ERASER_WIDTH}
             pageLeft={page.left}

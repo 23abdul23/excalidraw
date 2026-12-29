@@ -46,7 +46,7 @@ class PenView(context: Context, appContext: AppContext) :
   var eraser = false
   var eraserWidth = 1f
   /** "ink": the pen writes or erases; "point": it points at the page, as for
-   * selecting, and fingers tap too */
+   * selecting, and fingers tap too; "pan": the pen scrolls like a finger */
   var mode = INK
   /** in the "ink" mode, one finger writes like the pen; two scroll and zoom */
   var fingerDraws = false
@@ -178,8 +178,9 @@ class PenView(context: Context, appContext: AppContext) :
     return true
   }
 
-  /** the pen, or the finger that writes like it */
+  /** the pen, or the finger that writes like it; in "pan", a finger too */
   private fun isPen(event: MotionEvent, index: Int): Boolean {
+    if (mode == PAN) return false
     val type = event.getToolType(index)
     return type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER ||
       event.getPointerId(index) == drawingFinger
@@ -569,7 +570,7 @@ class PenView(context: Context, appContext: AppContext) :
     lastTouch = null
     val tapped = tap
     tap = null
-    if (mode != INK && tapped != null && !isCanceled && !isMoving && touches.isEmpty()) {
+    if (mode == POINT && tapped != null && !isCanceled && !isMoving && touches.isEmpty()) {
       onPoint(pointAt("tap", tapped.x, tapped.y, true, null))
     }
     if (isCanceled) haveFingersMoved = true
@@ -686,6 +687,8 @@ class PenView(context: Context, appContext: AppContext) :
     /** PAGE_WIDTH in JavaScript: the page's width before the canvas grew */
     const val HOME_WIDTH = 1000f
     const val INK = "ink"
+    const val POINT = "point"
+    const val PAN = "pan"
     const val FINGER_TAP_MS = 400L
   }
 }

@@ -59,8 +59,8 @@ export const PenView = requireNativeView<
     eraser: boolean;
     eraserWidth: number;
     /** "ink" (default): the pen writes or erases; "point": it points, as for
-     * selecting, and fingers tap too */
-    mode?: "ink" | "point";
+     * selecting, and fingers tap too; "pan": the pen scrolls like a finger */
+    mode?: "ink" | "point" | "pan";
     /** in the "ink" mode, one finger writes like the pen; two scroll and zoom */
     fingerDraws?: boolean;
     /** where one can scroll, in page coordinates */
