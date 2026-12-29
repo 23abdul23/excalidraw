@@ -7,6 +7,7 @@ import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { DragPhase } from "./DragOut";
+import type { PictureSource } from "./pickPicture";
 import type { SaveStatus } from "./noteEditor";
 import type { ShapeKind } from "./shapes";
 import type { Pen } from "./strokes";
@@ -61,6 +62,8 @@ type Props = {
   onUndo: (() => void) | null;
   onRedo: (() => void) | null;
   onToggleTests: () => void;
+  /** a photo to add, from Android's photo picker or the camera */
+  onAddPicture: (source: PictureSource) => void;
   /** a shape's button dragged out onto the page */
   onDragShape: (
     kind: ShapeKind,
@@ -78,6 +81,7 @@ export const Toolbar = ({
   onRedo,
   onToggleTests,
   onDragShape,
+  onAddPicture,
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
@@ -161,6 +165,8 @@ export const Toolbar = ({
           isSelected={tool.kind === "laser"}
           onPress={() => choose({ kind: "laser" })}
         />
+        <Button label="Photo" onPress={() => onAddPicture("photos")} />
+        <Button label="Camera" onPress={() => onAddPicture("camera")} />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (
         <View style={styles.group}>

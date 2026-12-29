@@ -31,7 +31,7 @@ import { strokeToElement } from "./strokes";
 
 import { frameToElement } from "./frames";
 
-import type { NoteSession } from "./storage/notes";
+import type { NoteSession, StoredFile } from "./storage/notes";
 
 /**
  * Scenes that the links `excalli://demo/<name>` open, for screenshots on the
@@ -378,9 +378,10 @@ export const openDemo = ({
   part,
 }: Pick<Demo, "name" | "part">): Pick<
   NoteSession,
-  "elements" | "save" | "getFile"
+  "elements" | "save" | "getFile" | "saveFile"
 > => {
   let elements = name === "gallery" ? makeGallery() : [];
+  const files = new Map<string, StoredFile>();
   if (part !== null) {
     const top = PARTS[part - 1] ?? Infinity;
     const bottom = PARTS[part] ?? Infinity;
@@ -394,6 +395,10 @@ export const openDemo = ({
     getFile: async (fileId) =>
       fileId === PICTURE_ID
         ? { mimeType: MIME_TYPES.png, bytes: PICTURE }
-        : null,
+        : files.get(fileId) ?? null,
+    // (kept while the demo is open)
+    saveFile: async (fileId, file) => {
+      files.set(fileId, file);
+    },
   };
 };

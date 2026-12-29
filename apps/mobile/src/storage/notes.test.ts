@@ -276,6 +276,17 @@ describe("files", () => {
     expect([...file!.bytes]).toEqual([1, 2, 3]);
     expect(await getFile("f2")).toBeNull();
   });
+
+  it("stores an image once, and keeps the first under its id", async () => {
+    const noteId = await notes.createNote("", PAGE);
+    const { getFile, saveFile } = await notes.openNote(noteId);
+    const bytes = new Uint8Array([4, 5, 6]);
+    await saveFile("f3", { mimeType: "image/jpeg", bytes });
+    await saveFile("f3", { mimeType: "image/png", bytes: new Uint8Array([7]) });
+    const file = await getFile("f3");
+    expect(file?.mimeType).toBe("image/jpeg");
+    expect([...file!.bytes]).toEqual([4, 5, 6]);
+  });
 });
 
 describe("notes that aren't there", () => {

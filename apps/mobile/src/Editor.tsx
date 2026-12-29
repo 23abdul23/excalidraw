@@ -43,6 +43,8 @@ import { bucketFill, getFillColor } from "./bucketFill";
 import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { getTapSize, shapeToElement } from "./shapes";
+import { getFileId, pictureToElement, toPictureFile } from "./pictures";
+import { pickPicture } from "./pickPicture";
 import {
   getAddedToFrame,
   getChildIds,
@@ -114,6 +116,7 @@ import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
 import type { ShapeDraft } from "./render/drawDraft";
 import type { LineDraft, LineEnd } from "./lines";
 import type { ShapeKind } from "./shapes";
+import type { PictureSource } from "./pickPicture";
 import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
 import type { NoteSession } from "./storage/notes";
@@ -146,7 +149,7 @@ export const Editor = ({
   note,
   startTool = "pen",
 }: {
-  note: Pick<NoteSession, "elements" | "save" | "getFile">;
+  note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile">;
   startTool?: Tool["kind"];
 }) => {
   // Kept while the note is open: drawing everything again would cost time.
@@ -551,6 +554,43 @@ export const Editor = ({
     setHint(message);
     clearTimeout(hintTimer.current);
     hintTimer.current = setTimeout(() => setHint(null), 3000);
+  };
+
+  /** T18: a photo from the picker or the camera, in the middle of the view */
+  const addPicture = async (source: PictureSource) => {
+    try {
+      const picked = await pickPicture(source);
+      if (!picked) {
+        return;
+      }
+      if ("error" in picked) {
+        showHint(picked.error);
+        return;
+      }
+      const { file, width, height } = await toPictureFile(
+        picked.image,
+        picked.mimeType,
+      );
+      const fileId = await getFileId(file.bytes);
+      // (stored before anything shows it)
+      await note.saveFile(fileId, file);
+      images.current.set(fileId, decodeImage(file));
+      const { x, y, scale } = position.value;
+      const element = pictureToElement(
+        fileId,
+        { width, height },
+        {
+          x: -x / scale,
+          y: -y / scale,
+          width: size.width / scale,
+          height: size.height / scale,
+        },
+      );
+      await editor.add(element);
+      afterDrawing(element.id);
+    } catch (error) {
+      reportError(error);
+    }
   };
 
   const fillAt = (x: number, y: number) => {
@@ -1166,6 +1206,7 @@ export const Editor = ({
           onRedo={editor.canRedo ? () => editor.redo() : null}
           onToggleTests={() => setIsTesting(!isTesting)}
           onDragShape={dragShape}
+          onAddPicture={addPicture}
         />
         <View
           ref={pageRef}

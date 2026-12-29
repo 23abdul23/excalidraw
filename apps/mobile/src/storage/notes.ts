@@ -249,6 +249,20 @@ export const openNotes = async (db: Database) => {
             ).then(([file]): StoredFile | null => file ?? null),
 
           /**
+           * Stores an image for the note's elements, under an id made from
+           * its bytes (as the website's), before an element shows it. One
+           * already stored under that id stays as it is; files are never
+           * removed, as other notes can show them.
+           */
+          saveFile: (fileId: string, { mimeType, bytes }: StoredFile) =>
+            enqueue(() =>
+              db.runAsync(
+                "INSERT OR IGNORE INTO files (id, mimeType, createdAt, bytes) VALUES (?, ?, ?, ?)",
+                [fileId, mimeType, Date.now(), bytes],
+              ),
+            ).then(() => undefined),
+
+          /**
            * Saves changed elements in this note: all or none. To delete one,
            * save it with `isDeleted`; those that aren't passed stay as they are.
            *
