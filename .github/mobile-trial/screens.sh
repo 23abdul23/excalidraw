@@ -66,7 +66,21 @@ w=${size%x*}; h=${size#*x}
 w=${w:-1920}; h=${h:-1920}
 p() { echo $(( w * $1 / 100 )) $(( h * $2 / 100 )); }
 # a point of the gallery's page (1000 units wide, below a toolbar of ~15% of the width)
-g() { echo $(( w * $1 / 1000 )) $(( w * 15 / 100 + w * $2 / 1000 )); }
+top=$(( w * 15 / 100 ))
+g() { echo $(( w * $1 / 1000 )) $(( top + w * $2 / 1000 )); }
+# the toolbar wraps to more rows on a narrow screen: the page starts below the
+# lowest button of the top part of the screen (a clickable box taller than
+# 60% of the screen is the page itself, not a button)
+find_top() {
+  local y
+  y=$(adb shell cat /sdcard/ui.xml 2>/dev/null |
+    grep -oE '<node [^>]*clickable="true"[^>]*>' |
+    grep -oE 'bounds="[^"]*"' | tr -c '0-9\n' ' ' |
+    awk -v h="$h" '$2 < h / 2 && $4 < h * 0.6 && $4 > m { m = $4 } END { print m + 0 }')
+  [ "$y" -gt 0 ] 2>/dev/null && top=$y
+  echo "page top: $top" >> screens/links.txt
+  return 0
+}
 
 # a link sent while the app still loads its JavaScript is dropped: start the
 # app cold with the first one
@@ -84,6 +98,8 @@ done
 # selecting: tap the edge of a shape, drag a box over some, tap the empty paper
 link "'excalli://demo/gallery?part=1&tool=select'"
 shot 05-select-open
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+find_top
 adb shell input stylus tap $(g 30 75)
 sleep 1
 shot 05-select-tap
