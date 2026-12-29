@@ -113,7 +113,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] V08 Hints for the current tool: short chip at the top; can be turned off. A one-line hint for the current tool at the top of the page, worded for the pen and fingers (as the website's hints: select, lasso, line points, shapes, text, fill...), another while a line of several points is open; it gives way to messages. "Tool hints" in the Menu turns it off (kept on this device); hidden in zen and view mode
 - [x] V09 Clear canvas: with confirmation, undoable. "Clear canvas" in the Menu asks first (Android dialog), then deletes everything on the page in one undo step (F08's delete: labels, bindings, frames as on the website). Elements of types the app doesn't know are never deleted: they stay in the note. The canvas colour stays
 - [x] V10 Drawing name: done as the note title
-- [ ] V13 Welcome hints on an empty note: "Write with the pen, move with two fingers"
+- [x] V13 Welcome hints on an empty note: "Write with the pen, move with two fingers". Shown in the middle of an empty page (never over a drawing, nor when the note only holds elements the app can't show), with the undo/redo taps, the long press and the Menu; it lets the pen through and goes once something is drawn. Hidden in zen mode and while typing
 - [ ] V14 Languages: follows the Android language; reuses the website's translations
 - [ ] L05 Command palette: search button listing all commands
 - [ ] V11 Help: a "Gestures" sheet instead of the shortcut list

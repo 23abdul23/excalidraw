@@ -320,6 +320,8 @@ export const Editor = ({
   });
   /** whether some content is on the screen, or there is none */
   const [isContentVisible, setIsContentVisible] = useState(true);
+  /** V13: nothing is drawn yet: the welcome hints show */
+  const [isEmpty, setIsEmpty] = useState(note.elements.length === 0);
 
   /** what is on the page, and the version of the element it shows */
   const shown = useRef(
@@ -455,7 +457,8 @@ export const Editor = ({
     checkContent();
   };
 
-  const checkContent = () =>
+  const checkContent = () => {
+    setIsEmpty(shown.current.size === 0);
     setIsContentVisible(
       shown.current.size === 0 ||
         !size.width ||
@@ -465,6 +468,7 @@ export const Editor = ({
           size,
         ),
     );
+  };
 
   const showPosition = ({ x, y, scale }: Omit<PagePosition, "isMoving">) =>
     penRef.current?.show(x, y, scale).catch(reportError);
@@ -1584,6 +1588,17 @@ export const Editor = ({
               onFit={fit}
             />
           )}
+          {isEmpty && !unknown && !isZen && !typing && (
+            <View style={styles.welcome}>
+              <Text style={[styles.welcomeText, { color: ui.muted }]}>
+                Write with the pen, move with two fingers
+              </Text>
+              <Text style={[styles.welcomeHint, { color: ui.muted }]}>
+                Two-finger tap undoes, three-finger tap redoes. Long press for
+                more. The Menu has the settings
+              </Text>
+            </View>
+          )}
           {!isContentVisible && (
             <View style={styles.backToContent}>
               <Button label="Scroll back to content" onPress={fit} />
@@ -1785,6 +1800,16 @@ const styles = StyleSheet.create({
   page: { flex: 1, overflow: "hidden" },
   backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
   done: { position: "absolute", bottom: 16, right: 16 },
+  welcome: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+    padding: 48,
+    pointerEvents: "none",
+  },
+  welcomeText: { fontSize: 28, textAlign: "center" },
+  welcomeHint: { fontSize: 18, textAlign: "center" },
   toolHint: { fontSize: 14, paddingVertical: 4, opacity: 0.9 },
   exit: {
     position: "absolute",
