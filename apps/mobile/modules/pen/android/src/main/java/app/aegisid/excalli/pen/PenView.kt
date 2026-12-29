@@ -50,33 +50,44 @@ class PenView(context: Context, appContext: AppContext) :
   var mode = INK
   /** in the "ink" mode, one finger writes like the pen; two scroll and zoom */
   var fingerDraws = false
-  /** where one can scroll, in page coordinates */
+  /**
+   * Where one can scroll, in page coordinates, and the smallest zoom (1 being
+   * 100%). They change together: `applyPage` keeps the page in them once all
+   * are set, as one of them alone would push it far away (as off the screen).
+   */
   var pageLeft = 0f
     set(value) {
       field = value
-      moveTo(pageX, pageY, scale)
+      isPageChanged = true
     }
   var pageTop = 0f
     set(value) {
       field = value
-      moveTo(pageX, pageY, scale)
+      isPageChanged = true
     }
   var pageWidth = 1000f
     set(value) {
       field = value
-      moveTo(pageX, pageY, scale)
+      isPageChanged = true
     }
   var pageHeight = 1000f
     set(value) {
       field = value
-      moveTo(pageX, pageY, scale)
+      isPageChanged = true
     }
-  /** the smallest zoom, 1 being 100% */
   var minScale = 1f
     set(value) {
       field = value
-      moveTo(pageX, pageY, scale)
+      isPageChanged = true
     }
+  private var isPageChanged = false
+
+  /** after an update of the props */
+  fun applyPage() {
+    if (!isPageChanged) return
+    isPageChanged = false
+    moveTo(pageX, pageY, scale)
+  }
 
   private val onStroke by EventDispatcher<Map<String, Any>>()
   /** when the pen comes down or lifts, not while it moves */
