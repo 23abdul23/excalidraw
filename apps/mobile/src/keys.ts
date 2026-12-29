@@ -20,7 +20,8 @@ export type KeyCommand =
         | "grid"
         | "snapping"
         | "stats"
-        | "help";
+        | "help"
+        | "search";
     };
 
 /** the website's tool keys (a letter, and a number for the first ones) */
@@ -76,6 +77,8 @@ export const getKeyCommand = ({
         return { command: "zoomReset" };
       case "APOSTROPHE":
         return { command: "grid" };
+      case "F":
+        return { command: "search" };
       default:
         return null;
     }
@@ -122,6 +125,7 @@ export const KEYS_HELP: [string, string][] = [
   ["Ctrl+plus, Ctrl+minus, Ctrl+0", "Zoom in, out, to 100%"],
   ["Shift+1", "Fit all, or the selection"],
   ["Ctrl+'", "Grid"],
+  ["Ctrl+F", "Search"],
   ["Alt+S, Alt+Z, Alt+R, Alt+/", "Snapping, zen mode, view mode, stats"],
   ["?", "This help"],
 ];

@@ -132,6 +132,8 @@ import { getStats, setStat } from "./stats";
 import { getToolHint } from "./toolHints";
 import { HelpSheet } from "./HelpSheet";
 import { getKeyCommand, KEYS_HELP } from "./keys";
+import { search } from "./search";
+import { SearchPanel } from "./SearchPanel";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -245,6 +247,8 @@ export const Editor = ({
   const [isStats, setIsStats] = useState(false);
   /** V11: the gestures and keys */
   const [isHelp, setIsHelp] = useState(false);
+  /** L03: the search field is open */
+  const [isSearching, setIsSearching] = useState(false);
   /** V01: what is drawn or moved snaps to it; 0 without the grid */
   const gridSize = useSharedValue(0);
   /** V02: what a move snaps to, from when it starts */
@@ -822,6 +826,7 @@ export const Editor = ({
       snapping: () => changeSettings({ isSnapping: !settings.isSnapping }),
       stats: () => setIsStats(!isStats),
       help: () => setIsHelp(!isHelp),
+      search: () => setIsSearching(true),
     };
     if (found.command in views) {
       views[found.command]();
@@ -1163,6 +1168,7 @@ export const Editor = ({
       onPress: () => changeSettings({ hasToolHints: !settings.hasToolHints }),
     },
     { label: "Stats", isOn: isStats, onPress: () => setIsStats(!isStats) },
+    { label: "Search", onPress: () => setIsSearching(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     {
@@ -1802,6 +1808,26 @@ export const Editor = ({
               view={size}
               items={menuItems}
               onClose={() => setMenuAt(null)}
+            />
+          )}
+          {isSearching && !isZen && (
+            <SearchPanel
+              onSearch={(query) => search(getShownElements(), query)}
+              onPick={(id) => {
+                // (a label shows its shape)
+                const found = editor.getElement(id);
+                const target =
+                  (found?.type === "text" && found.containerId) || id;
+                const item = shown.current.get(target)?.item;
+                if (item) {
+                  showPosition(fitBounds(item.bounds, size, minScale, 1));
+                }
+                if (!isViewMode) {
+                  changeTool({ ...tool, kind: "select" });
+                  setSelection([target]);
+                }
+              }}
+              onClose={() => setIsSearching(false)}
             />
           )}
           {isHelp && (
