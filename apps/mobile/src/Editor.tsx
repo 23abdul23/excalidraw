@@ -95,6 +95,7 @@ import { SelectionBar } from "./SelectionBar";
 import { ContextMenu } from "./ContextMenu";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
+import { getLockedAt, setLocked } from "./locks";
 import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
@@ -279,7 +280,12 @@ export const Editor = ({
   const lastTap = useRef<{ id: string; time: number } | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   /** where the long-press menu is open, in page coordinates */
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<{
+    x: number;
+    y: number;
+    /** O05: the locked elements held, to unlock */
+    lockedIds?: Set<string>;
+  } | null>(null);
   const [isArranging, setIsArranging] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
 
@@ -939,7 +945,17 @@ export const Editor = ({
     } else if (!selectedIds.current.has(hit.id)) {
       setSelection([hit.id]);
     }
-    setMenuAt({ x, y });
+    const lockedIds = hit
+      ? undefined
+      : getLockedAt(
+          getShownElements(),
+          { x, y },
+          {
+            zoom: position.value.scale,
+            isFinger,
+          },
+        );
+    setMenuAt({ x, y, lockedIds });
   });
 
   const getSelected = () =>
@@ -950,9 +966,38 @@ export const Editor = ({
     setSelection([]);
   };
 
+  /** O05: locks or unlocks these, unlocked ones get selected */
+  const lock = (ids: ReadonlySet<string>, locked: boolean) => {
+    editor
+      .transform(setLocked(getShownElements(), ids, locked))
+      ?.catch(reportError);
+    setSelection(locked ? [] : ids);
+  };
+
   const menuItems: MenuItem[] = hasSelection
-    ? [{ label: "Delete", onPress: deleteSelected }]
+    ? [
+        { label: "Delete", onPress: deleteSelected },
+        { label: "Lock", onPress: () => lock(selectedIds.current, true) },
+      ]
+    : menuAt?.lockedIds?.size
+    ? [{ label: "Unlock", onPress: () => lock(menuAt.lockedIds!, false) }]
     : [
+        ...(menuAt && getShownElements().some(({ locked }) => locked)
+          ? [
+              {
+                label: "Unlock all",
+                onPress: () =>
+                  lock(
+                    new Set(
+                      getShownElements()
+                        .filter(({ locked }) => locked)
+                        .map(({ id }) => id),
+                    ),
+                    false,
+                  ),
+              },
+            ]
+          : []),
         {
           label: "Select all",
           onPress: () =>
