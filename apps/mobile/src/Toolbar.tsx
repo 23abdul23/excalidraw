@@ -1,7 +1,8 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "./Button";
+import { ColorSheet } from "./ColorSheet";
 import { DragOut } from "./DragOut";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
@@ -88,6 +89,8 @@ export const Toolbar = ({
 }: Props) => {
   const ui = useUI();
   const theme = useContext(ThemeContext);
+  const [isPicking, setIsPicking] = useState(false);
+  const isOtherColor = PEN_COLORS.every(({ color }) => color !== tool.color);
   // choosing a color or a width is for writing, or drawing shapes and lines
   const choose = (change: Partial<Tool>) =>
     onToolChange({
@@ -230,6 +233,29 @@ export const Toolbar = ({
             />
           </Button>
         ))}
+        <Button
+          label="More colours"
+          isSelected={isOtherColor}
+          onPress={() => setIsPicking(true)}
+        >
+          <View
+            style={[
+              styles.color,
+              styles.more,
+              { borderColor: ui.text },
+              isOtherColor && { backgroundColor: toShown(tool.color, theme) },
+            ]}
+          />
+        </Button>
+        {isPicking && (
+          <ColorSheet
+            title="Stroke colour"
+            colorKey="strokeColor"
+            color={tool.color}
+            onChange={(color) => choose({ color })}
+            onClose={() => setIsPicking(false)}
+          />
+        )}
       </View>
       <View style={styles.group} accessibilityRole="radiogroup">
         {PEN_WIDTHS.map(({ name, width }) => (
@@ -301,6 +327,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   color: { width: 24, height: 24, borderRadius: 12 },
+  more: { borderWidth: 2, borderStyle: "dashed" },
   width: { width: 24, borderRadius: 4 },
   // as wide for both texts, so that the bar doesn't move after every stroke
   status: { width: 72, fontSize: 16 },

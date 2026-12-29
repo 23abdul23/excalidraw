@@ -52,6 +52,7 @@ import { arrowToElement } from "./arrows";
 import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
+import { getStrokeColor, setColor, toAndroidColor } from "./colors";
 import { pickPicture } from "./pickPicture";
 import {
   getAddedToFrame,
@@ -1283,7 +1284,7 @@ export const Editor = ({
             style={StyleSheet.absoluteFill}
             brushWidth={getBrushWidth(tool.width, tool.hasPressure)}
             pressurePen={tool.hasPressure}
-            inkColor={toShown(tool.color, theme)}
+            inkColor={toAndroidColor(toShown(tool.color, theme))}
             eraser={tool.kind === "eraser"}
             mode={
               tool.kind === "select" ||
@@ -1353,6 +1354,19 @@ export const Editor = ({
               onPressure={(hasPressure) =>
                 editor
                   .transform(setPressure(getSelected(), hasPressure))
+                  ?.catch(reportError)
+              }
+              strokeColor={getStrokeColor(getSelected())}
+              onStrokeColor={(color) =>
+                editor
+                  .transform(
+                    setColor(
+                      getSelected(),
+                      "strokeColor",
+                      color,
+                      editor.getElementsMap(),
+                    ),
+                  )
                   ?.catch(reportError)
               }
             />

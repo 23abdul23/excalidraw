@@ -49,7 +49,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 ### Style
 
-- [ ] S01 Stroke colour: swatches in the bar; full picker with hex in a bottom sheet
+- [x] S01 Stroke colour: swatches in the bar; full picker with hex in a bottom sheet. The toolbar keeps the website's five quick colours; "More colours" opens a bottom sheet with the website's whole stroke palette (each colour with its shades) and a field for any colour code (hex or a CSS name, checked by the engine's normalizeInputColor). For a selection, "Stroke colour" in the selection bar opens the same sheet and recolours what has a stroke, with the labels of shapes, as one undo step (the website's changeStrokeColor, sticky notes kept readable). The native live ink gets the colour in a form Android reads. Not built: recently used colours (the website lists the custom colours of the drawing; S03 pins colours)
 - [ ] S02 Background colour: same
 - [ ] S05 Fill style: segmented control
 - [ ] S06 Stroke width: segmented control
