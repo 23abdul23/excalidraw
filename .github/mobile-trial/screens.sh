@@ -13,6 +13,20 @@ link() {
 # only the pen draws: fingers pan and zoom
 swipe() { adb shell input stylus swipe "$@" 300; }
 
+# finger-taps the centre of the toolbar button with this text or description;
+# does nothing when there is none
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null |
+    grep -oE "<node [^>]*(text|content-desc)=\"$1\"[^>]*>" | head -1 |
+    grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+')
+  # x1 y1 x2 y2, one per line
+  set -- $b
+  [ $# -eq 4 ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  return 0
+}
+
 shot 01-launch
 
 # a tablet-like screen; the check is over, so a restart of the app is fine
@@ -46,6 +60,7 @@ shot 05-select-tap
 adb shell input stylus swipe $(g 120 75) $(g 120 330) 600
 sleep 1
 shot 05-select-moved
+tap_text "Box select"
 adb shell input stylus swipe $(g 10 20) $(g 470 250) 600
 sleep 1
 shot 05-select-box
