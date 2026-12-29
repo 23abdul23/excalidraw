@@ -10,6 +10,7 @@ import { AppState, StatusBar, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useDerivedValue,
   useEvent,
+  useFrameCallback,
   useSharedValue,
 } from "react-native-reanimated";
 import { Canvas, createPicture, Picture } from "react-native-skia";
@@ -26,6 +27,8 @@ import { describeError, reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
 import { drawDraft, drawLineDraft } from "./render/drawDraft";
+import { drawLaser } from "./render/drawLaser";
+import { addLaserPoint, pruneLaser } from "./laser";
 import { lineStep, lineToElement } from "./lines";
 import { textToElement } from "./texts";
 import { sketchToShape } from "./autoshape";
@@ -179,6 +182,18 @@ export const Editor = ({
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
   const lineKind = useSharedValue<"line" | "arrow" | null>(null);
   const lineDraft = useSharedValue<LineDraft | null>(null);
+  /** T09: the laser trail, and when it was last drawn; never saved */
+  const isLaser = useSharedValue(false);
+  const laserTrail = useSharedValue<number[]>([]);
+  const laserNow = useSharedValue(0);
+  // (fades the trail, frame by frame, while there is one)
+  const laserFrames = useFrameCallback(() => {
+    if (laserTrail.value.length > 0) {
+      const now = Date.now();
+      laserTrail.value = pruneLaser(laserTrail.value, now);
+      laserNow.value = now;
+    }
+  }, false);
   /** a tool that acts where the pen or a finger taps */
   const isTapTool = useSharedValue(false);
   /** where the pen came down with a tap tool */
@@ -535,6 +550,9 @@ export const Editor = ({
       finishText();
     }
     isTapTool.value = newTool.kind === "text" || newTool.kind === "fill";
+    isLaser.value = newTool.kind === "laser";
+    laserFrames.setActive(newTool.kind === "laser");
+    laserTrail.value = [];
     lineKind.value =
       newTool.kind === "line" || newTool.kind === "arrow" ? newTool.kind : null;
     keepRatio.value = newTool.keepRatio;
@@ -846,6 +864,18 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
+        if (isLaser.value) {
+          if ((phase === "down" || phase === "move") && !isFinger) {
+            laserTrail.value = addLaserPoint(
+              laserTrail.value,
+              x,
+              y,
+              Date.now(),
+              phase === "down",
+            );
+          }
+          return;
+        }
         if (isTapTool.value && phase !== "longpress") {
           const down = tapDown.value;
           if (phase === "down") {
@@ -1020,6 +1050,12 @@ export const Editor = ({
       try {
         drawDraft(canvas, shapeDraft.value);
         drawLineDraft(canvas, lineDraft.value, position.value.scale);
+        drawLaser(
+          canvas,
+          laserTrail.value,
+          laserNow.value,
+          position.value.scale,
+        );
       } catch (error) {
         scheduleOnRN(reportError, describeError("drawDraft", error));
       }
@@ -1081,6 +1117,7 @@ export const Editor = ({
               tool.kind === "arrow" ||
               tool.kind === "text" ||
               tool.kind === "fill" ||
+              tool.kind === "laser" ||
               isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"

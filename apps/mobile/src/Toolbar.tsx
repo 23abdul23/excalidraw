@@ -34,6 +34,7 @@ export type Tool = Pen & {
     | "autoshape"
     /** a tap fills the region enclosed there */
     | "fill"
+    | "laser"
     | ShapeKind;
   /** a tap adds to the selection or removes from it, a box adds */
   isAdding: boolean;
@@ -153,6 +154,11 @@ export const Toolbar = ({
           label="Fill"
           isSelected={tool.kind === "fill"}
           onPress={() => choose({ kind: "fill" })}
+        />
+        <Button
+          label="Laser"
+          isSelected={tool.kind === "laser"}
+          onPress={() => choose({ kind: "laser" })}
         />
       </View>
       {(tool.kind === "select" || isShape(tool.kind)) && (
