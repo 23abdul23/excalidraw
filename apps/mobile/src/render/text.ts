@@ -107,3 +107,17 @@ export const drawText = (
       );
     });
 };
+
+/** One line of text in a CSS font, its baseline at y, ending at `right`. */
+export const drawLineEndingAt = (
+  canvas: SkCanvas,
+  text: string,
+  font: string,
+  color: string,
+  right: number,
+  y: number,
+) => {
+  const line = makeLine(text, font, color);
+  const [{ baseline: ascent }] = line.getLineMetrics();
+  line.paint(canvas, right - line.getMaxIntrinsicWidth(), y - ascent);
+};

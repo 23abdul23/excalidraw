@@ -41,7 +41,7 @@ export const drawDraft = (canvas: SkCanvas, draft: ShapeDraft | null) => {
   paint.setStyle(PaintStyle.Stroke);
   paint.setStrokeWidth(2);
   paint.setColor(Skia.Color(draft.color));
-  if (kind === "rectangle") {
+  if (kind === "rectangle" || kind === "stickynote") {
     canvas.drawRect(Skia.XYWHRect(x, y, width, height), paint);
   } else if (kind === "ellipse") {
     canvas.drawOval(Skia.XYWHRect(x, y, width, height), paint);

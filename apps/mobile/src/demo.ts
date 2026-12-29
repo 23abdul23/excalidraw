@@ -10,6 +10,7 @@ import {
   newArrowElement,
   newElement,
   newImageElement,
+  newStickyNoteElement,
   newLinearElement,
   syncInvalidIndices,
 } from "@excalidraw/element";
@@ -333,6 +334,16 @@ export const makeGallery = (): ExcalidrawElement[] => {
       x: 700,
       scale: [-1, 1],
       angle: (Math.PI / 12) as ExcalidrawElement["angle"],
+    }),
+  );
+  // a sticky note
+  elements.push(
+    newStickyNoteElement({
+      type: "stickynote",
+      x: 860,
+      y: 1630,
+      width: 120,
+      height: 120,
     }),
   );
 

@@ -73,3 +73,54 @@ describe("shapeToElement", () => {
     });
   });
 });
+
+describe("sticky notes", () => {
+  const options = {
+    keepRatio: false,
+    fromCenter: false,
+    color: "#e03131",
+    tapSlop: 5,
+  };
+
+  it("places the website's default note around a tap", () => {
+    expect(
+      shapeToElement(
+        "stickynote",
+        { x: 500, y: 500 },
+        { x: 501, y: 500 },
+        options,
+      ),
+    ).toMatchObject({
+      type: "stickynote",
+      x: 375,
+      y: 375,
+      width: 250,
+      height: 250,
+      baseHeight: 250,
+      backgroundColor: "#ffdf6b",
+      fillStyle: "solid",
+    });
+  });
+
+  it("sizes a square with a drag, from where it began", () => {
+    expect(
+      shapeToElement(
+        "stickynote",
+        { x: 500, y: 500 },
+        { x: 300, y: 620 },
+        options,
+      ),
+    ).toMatchObject({ x: 300, y: 500, width: 200, height: 200 });
+  });
+
+  it("is never smaller than its label needs", () => {
+    const note = shapeToElement(
+      "stickynote",
+      { x: 0, y: 0 },
+      { x: 20, y: 20 },
+      options,
+    );
+    expect(note.width).toBe(note.height);
+    expect(note.width).toBeGreaterThanOrEqual(75);
+  });
+});

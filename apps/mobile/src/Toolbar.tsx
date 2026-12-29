@@ -13,6 +13,7 @@ export const SHAPES: { kind: ShapeKind; label: string }[] = [
   { kind: "rectangle", label: "Rectangle" },
   { kind: "diamond", label: "Diamond" },
   { kind: "ellipse", label: "Ellipse" },
+  { kind: "stickynote", label: "Sticky note" },
 ];
 
 export const isShape = (kind: Tool["kind"]): kind is ShapeKind =>

@@ -13,6 +13,7 @@ import { toShown } from "../theme";
 
 import { drawImage } from "./images";
 import { drawText } from "./text";
+import { drawStickyNote } from "./stickyNote";
 
 import type {
   ElementsMap,
@@ -52,6 +53,7 @@ const SHAPES = new Set([
   "freedraw",
   "text",
   "image",
+  "stickynote",
 ]);
 
 export const canDraw = (element: NonDeletedExcalidrawElement) =>
@@ -182,6 +184,8 @@ export const drawElement = (
     drawFreedraw(canvas, element, theme);
   } else if (element.type === "text") {
     drawText(canvas, element, theme);
+  } else if (element.type === "stickynote") {
+    drawStickyNote(canvas, element, theme);
   } else {
     const shape = ShapeCache.generateElementShape(
       element as Parameters<typeof ShapeCache.generateElementShape>[0],

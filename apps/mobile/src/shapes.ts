@@ -1,11 +1,18 @@
 import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_STICKY_NOTE_SIZE,
+} from "@excalidraw/common";
+import {
   getDefaultRoundnessTypeForElement,
+  getStickyNoteMinSize,
   newElement,
+  newStickyNoteElement,
 } from "@excalidraw/element";
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
-export type ShapeKind = "rectangle" | "diamond" | "ellipse";
+export type ShapeKind = "rectangle" | "diamond" | "ellipse" | "stickynote";
 
 /** a tap places a shape this large, in page units */
 export const TAP_SIZE = 100;
@@ -62,6 +69,9 @@ export const shapeToElement = (
   },
 ): NonDeletedExcalidrawElement => {
   const isTap = Math.hypot(end.x - start.x, end.y - start.y) < options.tapSlop;
+  if (kind === "stickynote") {
+    return stickyNoteToElement(start, end, isTap, options.fromCenter);
+  }
   const [x, y, width, height] = isTap
     ? [start.x - TAP_SIZE / 2, start.y - TAP_SIZE / 2, TAP_SIZE, TAP_SIZE]
     : getShapeBox(
@@ -84,4 +94,46 @@ export const shapeToElement = (
   return kind === "ellipse"
     ? element
     : { ...element, roundness: getDefaultRoundnessTypeForElement(element) };
+};
+
+/**
+ * A sticky note as the website makes one: a tap places the default square
+ * around the point; a drag sizes a square (Shift frees it there, which a
+ * tablet lacks), at least as large as one line of its label needs, growing
+ * away from where the pen came down (or around it, `fromCenter`).
+ */
+const stickyNoteToElement = (
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  isTap: boolean,
+  fromCenter: boolean,
+) => {
+  const min = getStickyNoteMinSize({
+    fontSize: DEFAULT_FONT_SIZE,
+    fontFamily: DEFAULT_FONT_FAMILY,
+  });
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const size = isTap
+    ? DEFAULT_STICKY_NOTE_SIZE
+    : Math.max(
+        (fromCenter ? 2 : 1) * Math.max(Math.abs(dx), Math.abs(dy)),
+        min.width,
+        min.height,
+      );
+  const [x, y] =
+    isTap || fromCenter
+      ? [start.x - size / 2, start.y - size / 2]
+      : [dx < 0 ? start.x - size : start.x, dy < 0 ? start.y - size : start.y];
+  const element = newStickyNoteElement({
+    type: "stickynote",
+    x,
+    y,
+    width: size,
+    height: size,
+  });
+  return {
+    ...element,
+    roundness: getDefaultRoundnessTypeForElement(element),
+  } as NonDeletedExcalidrawElement;
 };

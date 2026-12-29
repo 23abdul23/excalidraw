@@ -815,7 +815,8 @@ export const Editor = ({
               y0: y,
               x1: x,
               y1: y,
-              keepRatio: keepRatio.value,
+              // (a sticky note is square, as on the website)
+              keepRatio: kind === "stickynote" || keepRatio.value,
               fromCenter: fromCenter.value,
               color: shapeColor.value,
               isDone: false,

@@ -104,6 +104,7 @@ describe("demo scenes", () => {
         "freedraw",
         "text",
         "image",
+        "stickynote",
       ]),
     );
   });
