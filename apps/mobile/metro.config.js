@@ -8,6 +8,9 @@ const config = getDefaultConfig(__dirname);
 const RESTORE = path.join(repo, "packages/excalidraw/data/restore.ts");
 const LASSO = path.join(repo, "packages/excalidraw/lasso/utils.ts");
 const SNAPPING = path.join(repo, "packages/excalidraw/snapping.ts");
+const SVG = path.join(repo, "packages/excalidraw/renderer/staticSvgScene.ts");
+const SLOPPY = path.join(repo, "packages/sloppy/src/index.ts");
+const ENCODE = path.join(repo, "packages/excalidraw/data/encode.ts");
 
 config.watchFolders = [
   path.join(repo, "packages"),
@@ -30,6 +33,15 @@ config.resolver.resolveRequest = (context, name, platform) => {
   }
   if (name === "excalidraw-snapping") {
     return { type: "sourceFile", filePath: SNAPPING };
+  }
+  if (name === "excalidraw-svg") {
+    return { type: "sourceFile", filePath: SVG };
+  }
+  if (name === "excalidraw-sloppy") {
+    return { type: "sourceFile", filePath: SLOPPY };
+  }
+  if (name === "excalidraw-encode") {
+    return { type: "sourceFile", filePath: ENCODE };
   }
   // the engine's `exports` map subpaths to .js names, while the files are .ts
   const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);

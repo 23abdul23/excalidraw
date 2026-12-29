@@ -68,3 +68,51 @@ declare module "excalidraw-snapping" {
   /** in page units */
   export const getSnapDistance: (zoom: number) => number;
 }
+
+// `packages/excalidraw/renderer/staticSvgScene.ts`, the website's SVG
+// renderer, and `packages/sloppy`, its rough.js, likewise (E03).
+declare module "excalidraw-svg" {
+  import type {
+    ElementsMap,
+    NonDeletedExcalidrawElement,
+  } from "@excalidraw/element/types";
+
+  export const renderSceneToSvg: (
+    elements: readonly NonDeletedExcalidrawElement[],
+    elementsMap: ElementsMap,
+    rsvg: unknown,
+    svgRoot: unknown,
+    files: Record<string, unknown>,
+    renderConfig: {
+      offsetX: number;
+      offsetY: number;
+      isExporting: boolean;
+      exportWithDarkMode: boolean;
+      renderEmbeddables: boolean;
+      frameRendering: {
+        enabled: boolean;
+        clip: boolean;
+        name: boolean;
+        outline: boolean;
+      };
+      canvasBackgroundColor: string;
+      embedsValidationStatus: Map<string, boolean>;
+      reuseImages: boolean;
+      theme: "light" | "dark";
+    },
+  ) => void;
+}
+
+declare module "excalidraw-sloppy" {
+  export const rough: { svg: (svg: unknown) => unknown };
+}
+
+// `packages/excalidraw/data/encode.ts`, the website's scene compression.
+declare module "excalidraw-encode" {
+  export const encode: (options: { text: string; compress?: boolean }) => {
+    version: "1";
+    encoding: "bstring";
+    compressed: boolean;
+    encoded: string;
+  };
+}

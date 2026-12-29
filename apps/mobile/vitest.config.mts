@@ -17,6 +17,18 @@ export default defineConfig({
       "excalidraw-snapping": fileURLToPath(
         new URL("../../packages/excalidraw/snapping.ts", import.meta.url),
       ),
+      "excalidraw-svg": fileURLToPath(
+        new URL(
+          "../../packages/excalidraw/renderer/staticSvgScene.ts",
+          import.meta.url,
+        ),
+      ),
+      "excalidraw-sloppy": fileURLToPath(
+        new URL("../../packages/sloppy/src/index.ts", import.meta.url),
+      ),
+      "excalidraw-encode": fileURLToPath(
+        new URL("../../packages/excalidraw/data/encode.ts", import.meta.url),
+      ),
     },
   },
   test: { environment: "node" },

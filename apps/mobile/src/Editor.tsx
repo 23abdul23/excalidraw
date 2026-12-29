@@ -108,6 +108,7 @@ import {
 } from "./strokes";
 import { TestPanel } from "./TestPanel";
 import { FileSheet } from "./FileSheet";
+import { getExportScene } from "./exportActions";
 import { getUI, ThemeContext, toShown } from "./theme";
 import { isShape, Toolbar } from "./Toolbar";
 import { ZoomBar } from "./ZoomBar";
@@ -1846,8 +1847,22 @@ export const Editor = ({
           )}
           {isFileOpen && (
             <FileSheet
-              note={note}
-              getElements={() => editor.getStored()}
+              note={{
+                ...note,
+                // (as it is now)
+                appState: {
+                  ...note.appState,
+                  viewBackgroundColor: canvasColor,
+                },
+              }}
+              getScene={(isSelectionOnly) =>
+                getExportScene(
+                  editor,
+                  isSelectionOnly ? selectedIds.current : null,
+                )
+              }
+              images={images.current}
+              hasSelection={hasSelection}
               onOpen={(document, canWrite) => onOpenFile?.(document, canWrite)}
               onMessage={showHint}
               onClose={() => setIsFileOpen(false)}

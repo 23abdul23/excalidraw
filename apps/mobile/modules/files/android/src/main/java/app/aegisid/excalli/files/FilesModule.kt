@@ -197,21 +197,11 @@ class FilesModule : Module() {
       clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, name, uri))
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("copyText") { text: String ->
+    /** the clipboard's file, as an image copied in another app: {mimeType, bytes}, or null (text is Pen's) */
+    AsyncFunction("pasteFile") {
       val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      clipboard.setPrimaryClip(ClipData.newPlainText("", text))
-    }.runOnQueue(Queues.MAIN)
-
-    /** the clipboard's first item: {text}, {mimeType, bytes}, or null */
-    AsyncFunction("paste") {
-      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      val item = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-      val uri = item?.uri
-      when {
-        uri != null -> mapOf("mimeType" to (context.contentResolver.getType(uri) ?: ""), "bytes" to read(uri))
-        item?.text != null -> mapOf("text" to item.text.toString())
-        else -> null
-      }
+      val uri = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      uri?.let { mapOf("mimeType" to (context.contentResolver.getType(it) ?: ""), "bytes" to read(it)) }
     }
 
     /** the file shared to the app when it started, once; or null */

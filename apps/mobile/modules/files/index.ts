@@ -24,10 +24,8 @@ type FilesModule = {
   /** the share sheet, for one file */
   share(name: string, mimeType: string, bytes: Uint8Array): Promise<void>;
   copyFile(name: string, bytes: Uint8Array): Promise<void>;
-  copyText(text: string): Promise<void>;
-  paste(): Promise<
-    { text: string } | { mimeType: string; bytes: Uint8Array } | null
-  >;
+  /** the clipboard's file (an image from another app); text is Pen's */
+  pasteFile(): Promise<{ mimeType: string; bytes: Uint8Array } | null>;
   /** the file shared to the app as it started, once */
   getShared(): Promise<string | null>;
   watchDrops(): Promise<void>;
