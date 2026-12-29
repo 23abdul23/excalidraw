@@ -2,6 +2,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { align, canAlign, canDistribute, distribute, reorder } from "./arrange";
 import { Button } from "./Button";
+import { flipSelected } from "./flip";
 import { canGroup, canUngroup, groupSelected, ungroupSelected } from "./groups";
 import { useUI } from "./theme";
 
@@ -12,13 +13,14 @@ type Elements = readonly NonDeletedExcalidrawElement[];
 type Action = { label: string; run: () => NonDeletedExcalidrawElement[] };
 
 /**
- * The selection's arrange commands (layers, group, align, distribute), in a sheet at
+ * The selection's arrange commands (layers, flip, group, align, distribute), in a sheet at
  * the bottom of the screen: the website's buttons, 48 dp each.
  */
 export const ArrangeSheet = ({
   elements,
   selectedIds,
   editingGroupId,
+  zoom,
   onTransform,
   onClose,
 }: {
@@ -26,6 +28,8 @@ export const ArrangeSheet = ({
   elements: Elements;
   selectedIds: ReadonlySet<string>;
   editingGroupId: string | null;
+  /** of the page, for binding arrows */
+  zoom: number;
   /** saves what an action changed, in one step */
   onTransform: (changed: NonDeletedExcalidrawElement[]) => void;
   onClose: () => void;
@@ -56,6 +60,19 @@ export const ArrangeSheet = ({
       ],
     ],
   ];
+  sections.push([
+    "Flip",
+    [
+      {
+        label: "Horizontal",
+        run: () => flipSelected(elements, ids, "horizontal", zoom),
+      },
+      {
+        label: "Vertical",
+        run: () => flipSelected(elements, ids, "vertical", zoom),
+      },
+    ],
+  ]);
   const grouping: Action[] = [];
   if (canGroup(elements, ids, group)) {
     grouping.push({

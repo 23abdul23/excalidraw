@@ -1745,6 +1745,7 @@ export const Editor = ({
               elements={getShownElements()}
               selectedIds={selectedIds.current}
               editingGroupId={editingGroupId.current}
+              zoom={position.value.scale}
               onTransform={(changed) =>
                 editor.transform(changed)?.catch(reportError)
               }
