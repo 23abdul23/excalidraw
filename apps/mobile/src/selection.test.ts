@@ -7,6 +7,7 @@ import {
   getHandles,
   getSelectionBox,
   isInBoxes,
+  isSelectable,
   placeBar,
   select,
   withLabels,
@@ -198,5 +199,25 @@ describe("placeBar", () => {
         view,
       ),
     ).toEqual({ left: 792, top: 480 });
+  });
+});
+
+describe("isSelectable", () => {
+  it("leaves out locked elements and labels", () => {
+    const [box, label] = convertToExcalidrawElements([
+      {
+        type: "rectangle",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        label: { text: "Hi" },
+      },
+    ]) as NonDeletedExcalidrawElement[];
+    expect([box, label, { ...box, locked: true }].map(isSelectable)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });

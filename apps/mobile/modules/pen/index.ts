@@ -21,7 +21,7 @@ export type PagePosition = {
 
 /** in the "point" mode, in page coordinates */
 export type PenPoint = {
-  phase: "down" | "move" | "up" | "cancel" | "tap";
+  phase: "down" | "move" | "up" | "cancel" | "tap" | "longpress";
   x: number;
   y: number;
   /** a finger's tap; the rest is the pen's */
@@ -66,7 +66,8 @@ export const PenView = requireNativeView<
     onPenChange: (event: NativeSyntheticEvent<{ isDown: boolean }>) => void;
     /** only for a worklet: it's sent for every frame of a movement */
     onViewChange?: (event: PagePosition) => void;
-    /** only for a worklet: the pen comes down, lifts, or a finger taps */
+    /** only for a worklet: the pen comes down or lifts, a finger taps, or
+     * a finger or the pen with its side button is held still (in any mode) */
     onPoint?: (event: PenPoint) => void;
     /** only for a worklet: it's sent for every movement of the pen */
     onPointMove?: (event: PenPoint) => void;

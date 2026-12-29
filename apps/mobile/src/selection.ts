@@ -49,7 +49,7 @@ export const select = (
   const bottom = Math.max(start.y, end.y);
   const elementsMap = new Map(elements.map((element) => [element.id, element]));
   const inside = elements.filter((element) => {
-    if (element.locked || (isTextElement(element) && element.containerId)) {
+    if (!isSelectable(element)) {
       return false;
     }
     const [x1, y1, x2, y2] = getElementBounds(
@@ -99,6 +99,10 @@ export const isInBoxes = (
     );
   });
 };
+
+/** what can be selected: not locked, and not a label (it goes with its shape) */
+export const isSelectable = (element: NonDeletedExcalidrawElement) =>
+  !element.locked && !(isTextElement(element) && element.containerId);
 
 /** The selected elements and their labels, which go with them. */
 export const withLabels = (

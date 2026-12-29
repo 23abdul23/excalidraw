@@ -26,6 +26,7 @@ import {
   getHandles,
   getSelectionBox,
   isInBoxes,
+  isSelectable,
   select,
   TAP_SLOP,
   withLabels,
@@ -41,6 +42,8 @@ import {
 } from "./pageCache";
 import { setPenDown } from "./penActivity";
 import { SelectionBar } from "./SelectionBar";
+import { ContextMenu } from "./ContextMenu";
+import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
   ERASER_WIDTH,
@@ -59,6 +62,7 @@ import type {
   PenViewRef,
 } from "../modules/pen";
 import type { SaveStatus } from "./noteEditor";
+import type { MenuItem } from "./ContextMenu";
 import type { Layer, PageItem } from "./pageCache";
 import type { SelectionDrag, SelectionMove } from "./render/drawSelection";
 import type { SelectionBox } from "./selection";
@@ -133,6 +137,8 @@ export const Editor = ({
   const selectionPictures = useSharedValue<SkPicture[]>([]);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   const [hasSelection, setHasSelection] = useState(false);
+  /** where the long-press menu is open, in page coordinates */
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const layers = useSharedValue<Layer[]>([]);
 
   const [cache] = useState(
@@ -301,6 +307,47 @@ export const Editor = ({
     );
   };
   const selectOnRN = useStable(onSelect);
+
+  // the menu of what is held, or of the page
+  const openMenu = useStable((x: number, y: number, isFinger: boolean) => {
+    const hit = getElementAt(
+      getShownElements(),
+      { x, y },
+      {
+        zoom: position.value.scale,
+        isFinger,
+        selectedIds: selectedIds.current,
+      },
+    );
+    if (tool.kind !== "select") {
+      changeTool({ ...tool, kind: "select" });
+    }
+    if (!hit) {
+      setSelection([]);
+    } else if (!selectedIds.current.has(hit.id)) {
+      setSelection([hit.id]);
+    }
+    setMenuAt({ x, y });
+  });
+
+  const deleteSelected = () => {
+    editor.delete([...selectedIds.current])?.catch(reportError);
+    setSelection([]);
+  };
+
+  const menuItems: MenuItem[] = hasSelection
+    ? [{ label: "Delete", onPress: deleteSelected }]
+    : [
+        {
+          label: "Select all",
+          onPress: () =>
+            setSelection(
+              getShownElements()
+                .filter(isSelectable)
+                .map(({ id }) => id),
+            ),
+        },
+      ];
 
   /** ids of the elements that the selection shows while they're moved */
   const hidden = useRef<string[]>([]);
@@ -515,6 +562,9 @@ export const Editor = ({
             false,
             isSideButton,
           );
+        } else if (phase === "longpress") {
+          selectionDrag.value = null;
+          scheduleOnRN(openMenu, x, y, isFinger);
         } else if (phase === "tap") {
           scheduleOnRN(selectOnRN, { x, y }, { x, y }, isFinger, false);
         } else {
@@ -600,10 +650,18 @@ export const Editor = ({
               position={position}
               move={selectionMove}
               view={size}
-              onDelete={() => {
-                editor.delete([...selectedIds.current])?.catch(reportError);
-                setSelection([]);
+              onDelete={deleteSelected}
+            />
+          )}
+          {menuAt && (
+            <ContextMenu
+              at={{
+                x: position.value.x + menuAt.x * position.value.scale,
+                y: position.value.y + menuAt.y * position.value.scale,
               }}
+              view={size}
+              items={menuItems}
+              onClose={() => setMenuAt(null)}
             />
           )}
           {isTesting && (

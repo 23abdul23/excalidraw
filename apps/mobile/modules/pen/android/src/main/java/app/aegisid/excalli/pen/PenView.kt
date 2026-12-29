@@ -87,6 +87,8 @@ class PenView(context: Context, appContext: AppContext) :
 
   override fun onDetachedFromWindow() {
     stopFling()
+    cancelFingerLongPress()
+    removeCallbacks(penLongPress)
     frames.stop()
     super.onDetachedFromWindow()
   }
@@ -302,24 +304,52 @@ class PenView(context: Context, appContext: AppContext) :
   // --- pointing --------------------------------------------------------------
 
   private var isPointing = false
+  /** where the pen came down with its side button held, while it may be a long press */
+  private var penPress: Touch? = null
+  private var hasPenLongPressed = false
+
+  private val penLongPress = Runnable {
+    val press = penPress ?: return@Runnable
+    penPress = null
+    if (!isPointing) return@Runnable
+    hasPenLongPressed = true
+    onPoint(pointAt("longpress", press.x, press.y, false, null))
+  }
 
   private fun startPointing(event: MotionEvent, index: Int) {
     stopFling()
+    cancelFingerLongPress()
     // what is touching the screen now is a palm, until it lifts
     ignoredTouches += touches
     touches.clear()
     setMoving(false)
     isPointing = true
+    hasPenLongPressed = false
     onPenChange(mapOf("isDown" to true))
     onPoint(pointAt("down", event.getX(index), event.getY(index), false, event))
+    if (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0) {
+      penPress = Touch(event.getX(index), event.getY(index), 0f)
+      postDelayed(penLongPress, longPressTimeout)
+    }
   }
 
-  private fun movePointing(event: MotionEvent, index: Int) =
+  private fun movePointing(event: MotionEvent, index: Int) {
+    val press = penPress
+    if (press != null &&
+      hypot(event.getX(index) - press.x, event.getY(index) - press.y) > touchSlop
+    ) {
+      removeCallbacks(penLongPress)
+      penPress = null
+    }
     onPointMove(pointAt("move", event.getX(index), event.getY(index), false, event))
+  }
 
   private fun endPointing(event: MotionEvent, index: Int, isCanceled: Boolean) {
     isPointing = false
-    val phase = if (isCanceled) "cancel" else "up"
+    removeCallbacks(penLongPress)
+    penPress = null
+    // (a long press ends nothing else)
+    val phase = if (isCanceled || hasPenLongPressed) "cancel" else "up"
     onPoint(pointAt(phase, event.getX(index), event.getY(index), false, event))
     onPenChange(mapOf("isDown" to false))
   }
@@ -385,6 +415,23 @@ class PenView(context: Context, appContext: AppContext) :
   private var fingersDownTime = 0L
   private var haveFingersMoved = false
 
+  private val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
+
+  /** One finger held still: it neither scrolls nor taps any more. */
+  private val fingerLongPress = Runnable {
+    val id = touches.singleOrNull() ?: return@Runnable
+    val down = fingerDowns[id] ?: return@Runnable
+    if (penDown || isPointing || haveFingersMoved) return@Runnable
+    tap = null
+    touches.clear()
+    ignoredTouches += id
+    moveTo(startPosition[0], startPosition[1], startPosition[2])
+    setMoving(false)
+    onPoint(pointAt("longpress", down.x, down.y, true, null))
+  }
+
+  private fun cancelFingerLongPress() = removeCallbacks(fingerLongPress)
+
   private val scroller = OverScroller(context)
   private val velocity = VelocityTracker.obtain()
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -414,6 +461,8 @@ class PenView(context: Context, appContext: AppContext) :
     fingerDowns[id] = Touch(event.getX(index), event.getY(index), 0f)
     touches += id
     lastTouch = null
+    cancelFingerLongPress()
+    if (touches.size == 1) postDelayed(fingerLongPress, longPressTimeout)
   }
 
   private fun moveTouches(event: MotionEvent) {
@@ -423,7 +472,10 @@ class PenView(context: Context, appContext: AppContext) :
     for (id in touches) {
       val down = fingerDowns[id] ?: continue
       val i = event.findPointerIndex(id)
-      if (hypot(event.getX(i) - down.x, event.getY(i) - down.y) > touchSlop) haveFingersMoved = true
+      if (hypot(event.getX(i) - down.x, event.getY(i) - down.y) > touchSlop) {
+        haveFingersMoved = true
+        cancelFingerLongPress()
+      }
     }
 
     val centerX = indices.map { event.getX(it) }.average().toFloat()
@@ -457,6 +509,7 @@ class PenView(context: Context, appContext: AppContext) :
 
   private fun endTouch(id: Int, isCanceled: Boolean) {
     if (ignoredTouches.remove(id) || !touches.remove(id)) return
+    cancelFingerLongPress()
     lastTouch = null
     val tapped = tap
     tap = null

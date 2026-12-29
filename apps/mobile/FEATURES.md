@@ -21,7 +21,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] F08 Delete: trash button in the selection bar. Deletes the selection with its labels, in one undo step
 - [x] F09 Undo and redo for every change: buttons; two-finger tap undoes, three-finger tap redoes. Every change (writing, erasing, moving, resizing, turning, deleting) is one step; the taps are detected natively: fingers that move or that Android cancels as a palm don't count
 - [x] F13 Selection bar (properties): floating bar beside the selection, never over it; 48 dp targets. It follows the page on the UI thread and hides while the selection moves; it holds Delete, and the style items will add their controls
-- [ ] F14 Long-press menu: long press with a finger or the pen's side button; never from a palm or a moving pen
+- [x] F14 Long-press menu: long press with a finger or the pen's side button; never from a palm or a moving pen. Detected natively (a finger held still for Android's long-press time, or the pen with its side button held still in Select); it selects what is held and switches to Select. For now the menu has Delete, or Select all on empty paper; later items add theirs
 - [ ] F15 Infinite canvas: the page also grows sideways and upwards, as in Excalidraw, instead of a fixed-width page
 - [ ] F10 Pan and zoom: pinch exists; add zoom in, out, reset (tap the zoom chip), fit all, fit selection, two-finger double tap to fit
 - [ ] F11 Scroll back to content: floating chip when nothing is on screen
