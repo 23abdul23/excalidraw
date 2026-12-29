@@ -8,7 +8,10 @@ import {
   newLinearElement,
 } from "@excalidraw/element";
 
-import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  ElementsMap,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
 
 import { frameToElement } from "./frames";
 import {
@@ -65,9 +68,16 @@ describe("getProperty", () => {
   });
 });
 
+const map = new Map() as ElementsMap;
+
 describe("setProperty", () => {
   it("changes only what has the property, in new versions", () => {
-    const changed = setProperty([box(), image], byKey("strokeStyle"), "dashed");
+    const changed = setProperty(
+      [box(), image],
+      byKey("strokeStyle"),
+      "dashed",
+      map,
+    );
     expect(changed).toHaveLength(1);
     expect(changed[0].strokeStyle).toBe("dashed");
     expect(changed[0].version).toBeGreaterThan(1);
@@ -78,6 +88,7 @@ describe("setProperty", () => {
       [box(), stroke],
       byKey("strokeWidth"),
       "bold",
+      map,
     );
     expect(shape.strokeWidth).toBe(4);
     expect(pen.strokeWidth).toBe(FREEDRAW_STROKE_WIDTH.bold);
@@ -88,12 +99,35 @@ describe("setProperty", () => {
       [box({ roundness: null }), line],
       byKey("roundness"),
       "round",
+      map,
     );
     expect(shape.roundness).toEqual({ type: ROUNDNESS.ADAPTIVE_RADIUS });
     expect(rounded.roundness).toEqual({ type: ROUNDNESS.PROPORTIONAL_RADIUS });
     expect(
-      setProperty([box()], byKey("roundness"), "sharp")[0].roundness,
+      setProperty([box()], byKey("roundness"), "sharp", map)[0].roundness,
     ).toBeNull();
+  });
+});
+
+describe("opacity", () => {
+  it("changes every element, with the labels of shapes", () => {
+    const shape = box({ boundElements: [{ id: "label", type: "text" }] });
+    const label = {
+      ...box(),
+      type: "text",
+      id: "label",
+      containerId: shape.id,
+    } as unknown as NonDeletedExcalidrawElement;
+    const opacity = byKey("opacity");
+    expect(getProperty([shape, image], opacity)).toBe(100);
+    const changed = setProperty(
+      [shape, image],
+      opacity,
+      40,
+      new Map([[label.id, label]]) as unknown as ElementsMap,
+    );
+    expect(changed.map(({ id }) => id)).toEqual([shape.id, image.id, "label"]);
+    expect(changed.every((element) => element.opacity === 40)).toBe(true);
   });
 });
 

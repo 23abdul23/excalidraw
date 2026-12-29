@@ -56,7 +56,7 @@ Rules that every item keeps: everything works with no network (offline-first); t
 - [x] S07 Stroke style (solid, dashed, dotted): segmented control. In the Style sheet, as S05
 - [x] S08 Sloppiness: segmented control. Architect, artist, cartoonist, in the Style sheet, as S05
 - [x] S09 Edges (sharp or round): toggle. Sharp or round in the Style sheet, as S05: adaptive radius for rectangles, embeds and images, proportional for the rest, as on the website; elbow arrows are left alone (arrow types are R*)
-- [ ] S10 Opacity: slider with a large thumb
+- [x] S10 Opacity: slider with a large thumb. A row in the Style sheet: a 36 dp thumb on a 48 dp tall track, moved by the pen or a finger anywhere on the track, in steps of 10 as on the website; the value is set when it lifts (one undo step), and screen readers can step it up and down. For new shapes, lines and arrows from the toolbar's Style sheet, and for a selection with the labels of shapes (the website's changeOpacity). Pen strokes stay opaque when drawn, as the native live ink is
 - [ ] S11 Copy and paste styles: long-press menu
 - [ ] S12 Shape switch (rectangle, diamond, ellipse; arrow and line types): button in the selection bar
 - [ ] S03 Pinned colours and fonts: long press a swatch to pin, drag to reorder

@@ -20,17 +20,29 @@ import {
 
 import type { StrokeWidthKey } from "@excalidraw/common";
 import type {
+  ElementsMap,
   ExcalidrawElement,
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
+
+import { withLabels } from "./selection";
 
 type Type = ExcalidrawElement["type"];
 type Value = string | number;
 
 export type Property = {
-  key: "fillStyle" | "strokeWidth" | "strokeStyle" | "roughness" | "roundness";
+  key:
+    | "fillStyle"
+    | "strokeWidth"
+    | "strokeStyle"
+    | "roughness"
+    | "roundness"
+    | "opacity";
   label: string;
+  /** the choices; none for a slider from 0 to 100 */
   options: readonly { value: Value; label: string }[];
+  /** the labels of shapes change with them */
+  hasLabels?: boolean;
   /** whether an element of the type has it */
   applies: (type: Type) => boolean;
   /** the option an element has; null if none fits */
@@ -117,6 +129,16 @@ export const PROPERTIES: readonly Property[] = [
           : null,
     }),
   },
+  {
+    // S10
+    key: "opacity",
+    label: "Opacity",
+    options: [],
+    hasLabels: true,
+    applies: () => true,
+    get: ({ opacity }) => opacity,
+    set: (_, value) => ({ opacity: value as number }),
+  },
 ];
 
 const canChange = (property: Property, element: ExcalidrawElement) =>
@@ -147,8 +169,17 @@ export const setProperty = (
   elements: readonly NonDeletedExcalidrawElement[],
   property: Property,
   value: Value,
+  elementsMap: ElementsMap,
 ) =>
-  elements
+  (property.hasLabels
+    ? withLabels(elements, (id) => {
+        const element = elementsMap.get(id);
+        return element && !element.isDeleted
+          ? (element as NonDeletedExcalidrawElement)
+          : null;
+      })
+    : elements
+  )
     .filter((element) => canChange(property, element))
     .map((element) =>
       newElementWith(
@@ -166,6 +197,7 @@ export const DEFAULT_ITEM_STYLE: ItemStyle = {
   strokeStyle: "solid",
   roughness: ROUGHNESS.artist,
   roundness: "round",
+  opacity: 100,
 };
 
 /** the stroke width option of a pen width (the toolbar's widths) */

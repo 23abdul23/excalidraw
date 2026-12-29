@@ -1547,7 +1547,14 @@ export const Editor = ({
               getStyle={(property) => getProperty(getSelected(), property)}
               onStyle={(property, value) =>
                 editor
-                  .transform(setProperty(getSelected(), property, value))
+                  .transform(
+                    setProperty(
+                      getSelected(),
+                      property,
+                      value,
+                      editor.getElementsMap(),
+                    ),
+                  )
                   ?.catch(reportError)
               }
               onColor={(key, color) =>
