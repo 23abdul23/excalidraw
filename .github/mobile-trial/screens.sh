@@ -5,6 +5,16 @@ adb() { timeout 30 adb "$@"; }
 mkdir -p screens
 
 shot() { adb exec-out screencap -p > "screens/$1.png"; }
+# the first link loads the scene cold: a nearly empty page is a small file, so
+# retake up to 4 times
+shot_drawn() {
+  shot "$1"
+  for _ in 1 2 3 4; do
+    [ "$(stat -c %s "screens/$1.png" 2>/dev/null || echo 0)" -lt 90000 ] || break
+    sleep 3
+    shot "$1"
+  done
+}
 link() {
   echo "$1" >> screens/links.txt
   adb shell am start -W -a android.intent.action.VIEW -d "$1" -n "$APP_ID/.MainActivity" >> screens/links.txt 2>&1
@@ -44,7 +54,7 @@ g() { echo $(( w * $1 / 1000 )) $(( w * 15 / 100 + w * $2 / 1000 )); }
 # the remote shell would glob the `?` and run the `&` of the link, so it is quoted for it too
 for part in 1 2 3; do
   link "'excalli://demo/gallery?part=$part'"
-  shot "02-gallery-$part"
+  shot_drawn "02-gallery-$part"
 done
 for part in 1 2 3; do
   link "'excalli://demo/gallery?part=$part&theme=dark'"
