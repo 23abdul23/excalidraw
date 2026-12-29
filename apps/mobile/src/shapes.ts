@@ -12,14 +12,28 @@ import {
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
-export type ShapeKind = "rectangle" | "diamond" | "ellipse" | "stickynote";
+import { frameToElement } from "./frames";
+
+export type ShapeKind =
+  | "rectangle"
+  | "diamond"
+  | "ellipse"
+  | "stickynote"
+  | "frame";
 
 /** a tap places a shape this large, in page units */
 export const TAP_SIZE = 100;
 
+/** a tap places a frame this large: room to draw in */
+const FRAME_TAP_SIZE = 300;
+
 /** the size of the shape a tap (or a drop from the toolbar) places */
 export const getTapSize = (kind: ShapeKind) =>
-  kind === "stickynote" ? DEFAULT_STICKY_NOTE_SIZE : TAP_SIZE;
+  kind === "stickynote"
+    ? DEFAULT_STICKY_NOTE_SIZE
+    : kind === "frame"
+    ? FRAME_TAP_SIZE
+    : TAP_SIZE;
 
 /**
  * The box of a shape dragged from x0, y0 to x1, y1: a square (or circle) with
@@ -76,8 +90,9 @@ export const shapeToElement = (
   if (kind === "stickynote") {
     return stickyNoteToElement(start, end, isTap, options.fromCenter);
   }
+  const size = getTapSize(kind);
   const [x, y, width, height] = isTap
-    ? [start.x - TAP_SIZE / 2, start.y - TAP_SIZE / 2, TAP_SIZE, TAP_SIZE]
+    ? [start.x - size / 2, start.y - size / 2, size, size]
     : getShapeBox(
         start.x,
         start.y,
@@ -86,6 +101,9 @@ export const shapeToElement = (
         options.keepRatio,
         options.fromCenter,
       );
+  if (kind === "frame") {
+    return frameToElement({ x, y, width, height });
+  }
   const element = newElement({
     type: kind,
     x,

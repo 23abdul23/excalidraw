@@ -4,16 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import { applyDarkModeFilter, arrayToMap } from "@excalidraw/common";
 
+import type {
+  ExcalidrawImageElement,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
+
 import { makeGallery, openDemo } from "../demo";
 import { toShown } from "../theme";
 
 import { canDraw, toPageItem } from "./drawElement";
 import { decodeImage } from "./images";
 
-import type {
-  ExcalidrawImageElement,
-  NonDeletedExcalidrawElement,
-} from "@excalidraw/element/types";
 import type { SkCanvas } from "react-native-skia";
 
 vi.mock("react-native", () => ({ PixelRatio: { get: () => 2 } }));
@@ -45,7 +46,7 @@ const images = new Map([
 ]);
 
 const WIDTH = 1000;
-const HEIGHT = 1800;
+const HEIGHT = 2000;
 
 const draw = (paint: (canvas: SkCanvas) => void) => {
   const surface = Skia.Surface.MakeRaster(WIDTH, HEIGHT)!;
@@ -107,6 +108,24 @@ describe("drawElement", () => {
       ).toBe(0);
     }
   }, 30_000);
+
+  it("cuts what is in a frame off at the frame's edge", async () => {
+    const child = gallery.find(({ frameId }) => frameId)!;
+    const frame = elementsMap.get(child.frameId!)!;
+    const { picture } = toPageItem(child, elementsMap);
+    const image = draw((canvas) => canvas.drawPicture(picture));
+    const isInked = async (x: number) =>
+      countInk(
+        (await image.readPixels(x, child.y + child.height / 2, {
+          width: 1,
+          height: 1,
+          alphaType: 1,
+          colorType: 4,
+        })) as Uint8Array,
+      ) > 0;
+    expect(await isInked(frame.x + frame.width - 20)).toBe(true);
+    expect(await isInked(frame.x + frame.width + 20)).toBe(false);
+  });
 
   it("turns an element about its centre", () => {
     const [rectangle] = gallery;

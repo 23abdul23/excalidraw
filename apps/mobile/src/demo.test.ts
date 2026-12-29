@@ -84,11 +84,12 @@ describe("demo scenes", () => {
   });
 
   it("looks the same every time, in order", () => {
-    // (ids are random, also those that link a label and its shape)
+    // (ids are random, also those that link a label and its shape, or a frame)
     const strip = (elements: ReturnType<typeof makeGallery>) =>
       elements.map(({ id, versionNonce, updated, boundElements, ...rest }) => ({
         ...rest,
         containerId: "containerId" in rest && !!rest.containerId,
+        frameId: !!rest.frameId,
       }));
     const gallery = makeGallery();
     expect(strip(makeGallery())).toEqual(strip(gallery));
@@ -105,6 +106,7 @@ describe("demo scenes", () => {
         "text",
         "image",
         "stickynote",
+        "frame",
       ]),
     );
   });

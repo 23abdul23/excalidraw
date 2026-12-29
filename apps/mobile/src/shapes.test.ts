@@ -128,26 +128,29 @@ describe("sticky notes", () => {
 });
 
 describe("a drop from the toolbar", () => {
-  it.each<ShapeKind>(["rectangle", "diamond", "ellipse", "stickynote"])(
-    "places a %s where its preview was",
-    (kind) => {
-      // the preview the Editor draws while a button is dragged out
-      const half = getTapSize(kind) / 2;
-      const [x, y, width, height] = getShapeBox(
-        400,
-        300,
-        400 + half,
-        300 + half,
-        true,
-        true,
-      );
-      const dropped = shapeToElement(
-        kind,
-        { x: 400, y: 300 },
-        { x: 400, y: 300 },
-        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 6 },
-      );
-      expect(dropped).toMatchObject({ x, y, width, height });
-    },
-  );
+  it.each<ShapeKind>([
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "stickynote",
+    "frame",
+  ])("places a %s where its preview was", (kind) => {
+    // the preview the Editor draws while a button is dragged out
+    const half = getTapSize(kind) / 2;
+    const [x, y, width, height] = getShapeBox(
+      400,
+      300,
+      400 + half,
+      300 + half,
+      true,
+      true,
+    );
+    const dropped = shapeToElement(
+      kind,
+      { x: 400, y: 300 },
+      { x: 400, y: 300 },
+      { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 6 },
+    );
+    expect(dropped).toMatchObject({ x, y, width, height });
+  });
 });

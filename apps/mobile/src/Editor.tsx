@@ -18,8 +18,15 @@ import { Canvas, createPicture, Picture } from "react-native-skia";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { THEME } from "@excalidraw/common";
+import {
+  getFrameLikeTitle,
+  isFrameLikeElement,
+  newElementWith,
+} from "@excalidraw/element";
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+
+import type { ExcalidrawFrameLikeElement } from "@excalidraw/element/types";
 
 import { PenView } from "../modules/pen";
 
@@ -36,6 +43,12 @@ import { bucketFill, getFillColor } from "./bucketFill";
 import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { getTapSize, shapeToElement } from "./shapes";
+import {
+  getAddedToFrame,
+  getChildIds,
+  getFrameTitle,
+  isOnFrameTitle,
+} from "./frames";
 import { decodeImage } from "./render/images";
 import {
   getFrame,
@@ -198,11 +211,12 @@ export const Editor = ({
   const isTapTool = useSharedValue(false);
   /** where the pen came down with a tap tool */
   const tapDown = useSharedValue<{ x: number; y: number } | null>(null);
-  /** where new text is being typed */
+  /** where new text is being typed, or the frame being renamed */
   const [typing, setTyping] = useState<{
     x: number;
     y: number;
     scale: number;
+    frame?: ExcalidrawFrameLikeElement;
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -298,7 +312,22 @@ export const Editor = ({
   };
 
   /** Makes the page show these elements as they are now. */
-  const update = (ids: string[]) => {
+  const update = (changedIds: string[]) => {
+    // (what is in a frame is drawn cut to it: changed with it)
+    const frameIds = new Set(
+      changedIds.filter((id) => {
+        const element = editor.getElement(id) ?? shown.current.get(id)?.element;
+        return element && isFrameLikeElement(element);
+      }),
+    );
+    const ids = frameIds.size
+      ? [
+          ...new Set([
+            ...changedIds,
+            ...getChildIds(frameIds, getShownElements()),
+          ]),
+        ]
+      : changedIds;
     const added: PageItem[] = [];
     const removed: PageItem[] = [];
     for (const id of ids) {
@@ -399,7 +428,12 @@ export const Editor = ({
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
-    selectionPictures.value = withLabels(elements, (id) =>
+    // (a frame moves what is in it)
+    const children = getChildIds(
+      new Set(elements.filter(isFrameLikeElement).map(({ id }) => id)),
+      getShownElements(),
+    ).flatMap((id) => editor.getElement(id) ?? []);
+    selectionPictures.value = withLabels([...elements, ...children], (id) =>
       editor.getElement(id),
     ).flatMap((element) =>
       canDraw(element)
@@ -467,6 +501,14 @@ export const Editor = ({
     }
     typingAt.current = null;
     setTyping(null);
+    if (at.frame) {
+      const frame = editor.getElement(at.frame.id);
+      const name = typed.current.trim() || null;
+      if (frame && isFrameLikeElement(frame) && name !== frame.name) {
+        editor.transform([newElementWith(frame, { name })])?.catch(reportError);
+      }
+      return;
+    }
     const element = textToElement(typed.current, at, tool.color);
     if (element) {
       editor.add(element).catch(reportError);
@@ -486,6 +528,21 @@ export const Editor = ({
     typingAt.current = { x, y, scale: position.value.scale };
     setTyping(typingAt.current);
   });
+
+  /** T15: a tap on a frame's name opens it to rename */
+  const renameFrame = (frame: ExcalidrawFrameLikeElement) => {
+    finishText(true);
+    const title = getFrameTitle(frame, theme);
+    // (left as it was, a default name stays the default)
+    typed.current = frame.name ?? "";
+    typingAt.current = {
+      x: title.x,
+      y: title.y + title.height / 2,
+      scale: position.value.scale,
+      frame,
+    };
+    setTyping(typingAt.current);
+  };
 
   /** a short message about what a tap did not do */
   const [hint, setHint] = useState<string | null>(null);
@@ -572,6 +629,17 @@ export const Editor = ({
     isFinger: boolean,
     isSideButton: boolean,
   ) => {
+    const slop = TAP_SLOP / position.value.scale;
+    if (Math.hypot(end.x - start.x, end.y - start.y) < slop) {
+      const frame = getShownElements()
+        .filter(isFrameLikeElement)
+        .filter((element) => isOnFrameTitle(element, start.x, start.y, slop))
+        .pop();
+      if (frame) {
+        renameFrame(frame);
+        return;
+      }
+    }
     setSelection(
       select(getShownElements(), start, end, {
         zoom: position.value.scale,
@@ -595,7 +663,15 @@ export const Editor = ({
           tapSlop: TAP_SLOP / position.value.scale,
         },
       );
-      editor.add(shape).catch(reportError);
+      editor
+        .add(
+          shape,
+          // (what it is drawn around goes in it, as on the website)
+          isFrameLikeElement(shape)
+            ? getAddedToFrame(shape, getShownElements())
+            : [],
+        )
+        .catch(reportError);
       // drawn by now
       if (shapeDraft.value?.isDone) {
         shapeDraft.value = null;
@@ -1157,6 +1233,7 @@ export const Editor = ({
               at={typing}
               position={position}
               color={toShown(tool.color, theme)}
+              name={typing.frame && getFrameLikeTitle(typing.frame)}
               onChangeText={(text) => (typed.current = text)}
               onDone={() => finishText(true)}
             />

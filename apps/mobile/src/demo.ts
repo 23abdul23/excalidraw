@@ -16,8 +16,6 @@ import {
 } from "@excalidraw/element";
 import { pointFrom } from "@excalidraw/math";
 
-import { strokeToElement } from "./strokes";
-
 import type {
   Arrowhead,
   ExcalidrawElement,
@@ -26,7 +24,13 @@ import type {
   StrokeStyle,
   Theme,
 } from "@excalidraw/element/types";
+
 import type { LocalPoint } from "@excalidraw/math";
+
+import { strokeToElement } from "./strokes";
+
+import { frameToElement } from "./frames";
+
 import type { NoteSession } from "./storage/notes";
 
 /**
@@ -344,6 +348,21 @@ export const makeGallery = (): ExcalidrawElement[] => {
       y: 1630,
       width: 120,
       height: 120,
+    }),
+  );
+  // a named frame, cutting off what is in it at its edge
+  const frame = frameToElement({ x: 30, y: 1790, width: 400, height: 140 });
+  elements.push(
+    { ...frame, name: "A frame" },
+    newElement({
+      type: "ellipse",
+      x: 300,
+      y: 1820,
+      width: 200,
+      height: 80,
+      backgroundColor: blue[1],
+      fillStyle: "solid",
+      frameId: frame.id,
     }),
   );
 

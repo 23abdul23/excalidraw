@@ -17,6 +17,7 @@ export const TextField = ({
   color,
   onChangeText,
   onDone,
+  name,
 }: {
   /** in page coordinates, and the zoom it opened at */
   at: { x: number; y: number; scale: number };
@@ -24,6 +25,8 @@ export const TextField = ({
   color: string;
   onChangeText: (text: string) => void;
   onDone: () => void;
+  /** a name to change, on one line, in place of new text */
+  name?: string;
 }) => {
   const style = useAnimatedStyle(() => {
     const { x, y, scale } = position.value;
@@ -38,8 +41,10 @@ export const TextField = ({
     <Animated.View style={[styles.field, style]}>
       <TextInput
         autoFocus
-        multiline
-        accessibilityLabel="Text"
+        multiline={name === undefined}
+        defaultValue={name}
+        selectTextOnFocus
+        accessibilityLabel={name === undefined ? "Text" : "Name"}
         onChangeText={onChangeText}
         onBlur={onDone}
         style={[

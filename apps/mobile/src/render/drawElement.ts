@@ -1,13 +1,28 @@
-import { COLOR_PALETTE, THEME } from "@excalidraw/common";
+import { COLOR_PALETTE, FRAME_STYLE, THEME } from "@excalidraw/common";
 import {
   getElementAbsoluteCoords,
   getArrowheadSize,
   getElementBounds,
   isArrowElement,
+  isFrameLikeElement,
   ShapeCache,
 } from "@excalidraw/element";
-import { PaintStyle, Skia, StrokeCap, StrokeJoin } from "react-native-skia";
+import {
+  ClipOp,
+  PaintStyle,
+  Skia,
+  StrokeCap,
+  StrokeJoin,
+} from "react-native-skia";
 
+import type {
+  ElementsMap,
+  ExcalidrawFrameLikeElement,
+  ExcalidrawFreeDrawElement,
+  NonDeletedExcalidrawElement,
+} from "@excalidraw/element/types";
+
+import { getFrameTitle } from "../frames";
 import { getStrokePath } from "../strokePath";
 import { toShown } from "../theme";
 
@@ -15,11 +30,6 @@ import { drawImage } from "./images";
 import { drawText } from "./text";
 import { drawStickyNote } from "./stickyNote";
 
-import type {
-  ElementsMap,
-  ExcalidrawFreeDrawElement,
-  NonDeletedExcalidrawElement,
-} from "@excalidraw/element/types";
 import type { PageItem } from "../pageCache";
 import type { Theme } from "../theme";
 import type { Images } from "./images";
@@ -54,6 +64,7 @@ const SHAPES = new Set([
   "text",
   "image",
   "stickynote",
+  "frame",
 ]);
 
 export const canDraw = (element: NonDeletedExcalidrawElement) =>
@@ -171,6 +182,19 @@ export const drawElement = (
   } else {
     canvas.save();
   }
+  // in a frame: only what is inside it shows, as on the website
+  const frame = element.frameId ? elementsMap.get(element.frameId) : null;
+  if (frame && isFrameLikeElement(frame)) {
+    canvas.clipRRect(
+      Skia.RRectXY(
+        Skia.XYWHRect(frame.x, frame.y, frame.width, frame.height),
+        FRAME_STYLE.radius,
+        FRAME_STYLE.radius,
+      ),
+      ClipOp.Intersect,
+      true,
+    );
+  }
   canvas.translate(cx, cy);
   canvas.rotate((element.angle * 180) / Math.PI, 0, 0);
   if (element.type === "image") {
@@ -186,6 +210,8 @@ export const drawElement = (
     drawText(canvas, element, theme);
   } else if (element.type === "stickynote") {
     drawStickyNote(canvas, element, theme);
+  } else if (isFrameLikeElement(element)) {
+    drawFrame(canvas, element, theme);
   } else {
     const shape = ShapeCache.generateElementShape(
       element as Parameters<typeof ShapeCache.generateElementShape>[0],
@@ -197,6 +223,32 @@ export const drawElement = (
       }
     }
   }
+  canvas.restore();
+};
+
+/** A frame's outline and, above it, its name, as the website exports them. */
+const drawFrame = (
+  canvas: SkCanvas,
+  frame: ExcalidrawFrameLikeElement,
+  theme: Theme,
+) => {
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setStrokeWidth(FRAME_STYLE.strokeWidth);
+  paint.setColor(Skia.Color(toShown(FRAME_STYLE.strokeColor, theme)));
+  canvas.drawRRect(
+    Skia.RRectXY(
+      Skia.XYWHRect(0, 0, frame.width, frame.height),
+      FRAME_STYLE.radius,
+      FRAME_STYLE.radius,
+    ),
+    paint,
+  );
+  const title = getFrameTitle(frame, theme);
+  canvas.save();
+  canvas.translate(title.x - frame.x, title.y - frame.y);
+  drawText(canvas, title, theme);
   canvas.restore();
 };
 
@@ -227,7 +279,11 @@ export const toPageItem = (
   const margin = getMargin(element);
   const bounds = {
     left: left - margin,
-    top: top - margin,
+    // (and a frame's name, above it)
+    top:
+      top -
+      margin -
+      (isFrameLikeElement(element) ? getFrameTitle(element, theme).height : 0),
     right: right + margin,
     bottom: bottom + margin,
   };
