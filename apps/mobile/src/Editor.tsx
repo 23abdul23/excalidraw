@@ -36,7 +36,12 @@ import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 
 import type { ExcalidrawFrameLikeElement } from "@excalidraw/element/types";
 
-import { addKeyListener, PenView } from "../modules/pen";
+import {
+  addKeyListener,
+  getClipboardText,
+  PenView,
+  setClipboardText,
+} from "../modules/pen";
 
 import { describeError, reportError } from "./errors";
 import { canDraw, toPageItem } from "./render/drawElement";
@@ -100,6 +105,13 @@ import { ArrangeSheet } from "./ArrangeSheet";
 import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getLockedAt, setLocked } from "./locks";
 import { duplicateSelected } from "./duplicate";
+import {
+  getCopied,
+  getFileIds,
+  parseClipboardText,
+  placePasted,
+  toClipboardText,
+} from "./clipboard";
 import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
@@ -161,7 +173,7 @@ import type { ShapeKind } from "./shapes";
 import type { PictureSource } from "./pickPicture";
 import type { DragPhase } from "./DragOut";
 import type { SelectionBox } from "./selection";
-import type { NoteSession } from "./storage/notes";
+import type { NoteSession, StoredFile } from "./storage/notes";
 import type { Tool } from "./Toolbar";
 import type { SwitchType } from "./shapeSwitch";
 import type { KeyPress } from "../modules/pen";
@@ -1208,8 +1220,57 @@ export const Editor = ({
     setSelection(ids);
   };
 
+  /** O08: the selection on the system clipboard, as the website copies */
+  const copySelected = async () => {
+    const copied = getCopied(getShownElements(), selectedIds.current);
+    const files = new Map<string, StoredFile>();
+    for (const fileId of getFileIds(copied)) {
+      const file = await note.getFile(fileId);
+      if (file) {
+        files.set(fileId, file);
+      }
+    }
+    await setClipboardText(toClipboardText(copied, files));
+  };
+
+  /** O08: what the clipboard holds, centred on a point of the page */
+  const paste = async (at: { x: number; y: number }) => {
+    const pasted = parseClipboardText((await getClipboardText()) ?? "");
+    if ("text" in pasted) {
+      const text = textToElement(pasted.text, at, tool.color);
+      if (!text) {
+        showHint("Nothing to paste");
+        return;
+      }
+      await editor.add(text);
+      setSelection([text.id]);
+      return;
+    }
+    // (stored before anything shows them)
+    for (const [fileId, file] of pasted.files) {
+      await note.saveFile(fileId, file);
+    }
+    const { added, skipped } = placePasted(pasted.elements, at);
+    if (skipped) {
+      showHint(
+        `${skipped} pasted ${
+          skipped === 1 ? "item is" : "items are"
+        } of a kind this app can't show, and ${
+          skipped === 1 ? "was" : "were"
+        } left out`,
+      );
+    }
+    await editor.addAll(added, [], true);
+    setSelection(added.filter(isSelectable).map(({ id }) => id));
+  };
+
   const menuItems: MenuItem[] = hasSelection
     ? [
+        { label: "Copy", onPress: () => copySelected().catch(reportError) },
+        {
+          label: "Cut",
+          onPress: () => copySelected().then(deleteSelected).catch(reportError),
+        },
         { label: "Delete", onPress: deleteSelected },
         { label: "Duplicate", onPress: () => duplicate() },
         { label: "Lock", onPress: () => lock(selectedIds.current, true) },
@@ -1248,6 +1309,14 @@ export const Editor = ({
                     ),
                     false,
                   ),
+              },
+            ]
+          : []),
+        ...(menuAt
+          ? [
+              {
+                label: "Paste here",
+                onPress: () => paste(menuAt).catch(reportError),
               },
             ]
           : []),

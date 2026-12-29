@@ -222,6 +222,26 @@ describe("NoteEditor", () => {
     expect(editor.getIds()).toEqual([a.id, added[0].id, b.id]);
   });
 
+  it("adds pasted elements on top, in their order (O08)", async () => {
+    write(100);
+    const shape = (x: number) =>
+      shapeToElement(
+        "rectangle",
+        { x, y: 0 },
+        { x: x + 50, y: 50 },
+        { keepRatio: false, fromCenter: false, color: "#1e1e1e", tapSlop: 1 },
+      );
+    // (indices from elsewhere, lower than those here)
+    const pasted = [shape(0), shape(100)].map((each, i) => ({
+      ...each,
+      index: `Zz${i}` as never,
+    }));
+    await editor.addAll(pasted, [], true);
+    expect(editor.getIds().slice(-2)).toEqual(pasted.map(({ id }) => id));
+    await restart();
+    expect(editor.getIds().slice(-2)).toEqual(pasted.map(({ id }) => id));
+  });
+
   it("shows the same strokes after a restart, in the same order", async () => {
     write(300);
     write(100);

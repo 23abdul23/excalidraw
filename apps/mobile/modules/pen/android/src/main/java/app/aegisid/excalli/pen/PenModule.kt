@@ -1,8 +1,13 @@
 package app.aegisid.excalli.pen
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Debug
 import android.view.KeyEvent
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -43,6 +48,20 @@ class PenModule : Module() {
       )
     }
 
+    // O08: the system clipboard, as text (the website's clipboard JSON, or any text)
+    AsyncFunction("setClipboardText") { text: String ->
+      clipboard().setPrimaryClip(ClipData.newPlainText("Excalidraw", text))
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("getClipboardText") {
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      clipboard().primaryClip
+        ?.takeIf { it.itemCount > 0 }
+        ?.getItemAt(0)
+        ?.coerceToText(context)
+        ?.toString()
+    }.runOnQueue(Queues.MAIN)
+
     View(PenView::class) {
       Events("onStroke", "onPenChange", "onViewChange", "onPoint", "onPointMove", "onFingerTap")
 
@@ -65,5 +84,10 @@ class PenModule : Module() {
       AsyncFunction("stats") { view: PenView -> view.stats() }
       AsyncFunction("resetStats") { view: PenView -> view.resetStats() }
     }
+  }
+
+  private fun clipboard(): ClipboardManager {
+    val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+    return context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
   }
 }

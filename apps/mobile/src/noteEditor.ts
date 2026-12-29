@@ -199,15 +199,23 @@ export class NoteEditor {
 
   /**
    * Adds new elements that have their indices already (as duplicates, in
-   * place among the others), and saves `changed`, in one step.
+   * place among the others), or on top in their order (`isOnTop`, as pasted
+   * ones), and saves `changed`, in one step.
    */
   addAll(
     added: readonly ExcalidrawElement[],
     changed: readonly NonDeletedExcalidrawElement[] = [],
+    isOnTop = false,
   ) {
     const elements = added.map(
       (element) => ({ ...element } as OrderedExcalidrawElement),
     );
+    if (isOnTop) {
+      syncMovedIndices(
+        this.top ? [this.top, ...elements] : elements,
+        arrayToMap(elements),
+      );
+    }
     const ordered = [...this.elements.values(), ...elements].sort(byIndex);
     this.elements = new Map(ordered.map((each) => [each.id, each]));
     this.top = ordered[ordered.length - 1];

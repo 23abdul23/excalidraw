@@ -104,3 +104,11 @@ export const addKeyListener = (onKey: (key: KeyPress) => void) =>
   requireNativeModule("Pen").addListener("onKey", onKey) as {
     remove: () => void;
   };
+
+/** O08: the text on the system clipboard, or null */
+export const getClipboardText = (): Promise<string | null> =>
+  requireNativeModule("Pen").getClipboardText();
+
+/** O08: puts text on the system clipboard */
+export const setClipboardText = (text: string): Promise<void> =>
+  requireNativeModule("Pen").setClipboardText(text);
