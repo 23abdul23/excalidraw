@@ -12,7 +12,7 @@ import type {
 import { restoreElement } from "excalidraw-restore";
 
 import { logError } from "./errors";
-import { getErasedStrokes } from "./strokes";
+import { getErasedIds } from "./eraser";
 
 import type { NoteSession } from "./storage/notes";
 
@@ -167,11 +167,10 @@ export class NoteEditor {
     return this.change([this.top, ...patched]);
   }
 
-  /** Deletes the strokes that the eraser's points (x, y, pressure) touch. */
+  /** Deletes the elements that the eraser's points (x, y, pressure) touch. */
   erase(eraser: readonly number[]) {
-    const strokes = this.getIds().flatMap((id) => this.getStroke(id) ?? []);
-    const ids = getErasedStrokes(strokes, eraser).map(({ id }) => id);
-    this.delete(ids);
+    const elements = this.getIds().flatMap((id) => this.getElement(id) ?? []);
+    this.delete(getErasedIds(elements, eraser));
   }
 
   /** Deletes these elements and their labels, in one step of the history. */

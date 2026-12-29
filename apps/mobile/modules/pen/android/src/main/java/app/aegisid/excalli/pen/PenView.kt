@@ -155,8 +155,10 @@ class PenView(context: Context, appContext: AppContext) :
           ignoredTouches.clear()
         }
         if (!isPen(event, index)) startTouch(event, index)
-        else if (mode == INK) startStroke(event, index)
-        else startPointing(event, index)
+        // (the pen's eraser end erases with any tool but the hand)
+        else if (mode == INK || event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER) {
+          startStroke(event, index)
+        } else startPointing(event, index)
       }
       MotionEvent.ACTION_MOVE -> {
         val pen = penIndex(event)
