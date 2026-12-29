@@ -121,6 +121,7 @@ import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
 import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { MainMenu } from "./MainMenu";
+import { CanvasColors, getPaperColor } from "./CanvasColors";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -179,7 +180,8 @@ export const Editor = ({
   settings: savedSettings,
   settingsStore,
 }: {
-  note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile">;
+  note: Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile"> &
+    Partial<Pick<NoteSession, "appState" | "saveAppState">>;
   startTool?: Tool["kind"];
   /** as stored; the defaults if not given */
   settings?: Settings;
@@ -190,10 +192,17 @@ export const Editor = ({
   // shortcut: a change of the system's theme shows when a note opens next.
   const [theme] = useState(useContext(ThemeContext));
   const ui = getUI(theme);
-  const [colors] = useState(() => ({
-    paper: toShown(LIGHT_PAGE.paper, theme),
-    margin: toShown(LIGHT_PAGE.margin, theme),
-  }));
+  /** V06: the note's canvas colour, as the website keeps it */
+  const [canvasColor, setCanvasColor] = useState(
+    note.appState?.viewBackgroundColor ?? LIGHT_PAGE.paper,
+  );
+  const colors = useMemo(
+    () => ({
+      paper: toShown(getPaperColor(canvasColor), theme),
+      margin: toShown(LIGHT_PAGE.margin, theme),
+    }),
+    [canvasColor, theme],
+  );
   const penRef = useRef<PenViewRef>(null);
   const [tool, setTool] = useState<Tool>({
     ...DEFAULT_PEN,
@@ -211,6 +220,10 @@ export const Editor = ({
   const [isTesting, setIsTesting] = useState(false);
   const [settings, changeSettings] = useSettings(savedSettings, settingsStore);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  /** V03: only the page, and a way out; for this session */
+  const [isZen, setIsZen] = useState(false);
+  /** V04: read only: the pen scrolls, nothing changes; for this session */
+  const [isViewMode, setIsViewMode] = useState(false);
   /** V01: what is drawn or moved snaps to it; 0 without the grid */
   const gridSize = useSharedValue(0);
   /** V02: what a move snaps to, from when it starts */
@@ -928,6 +941,9 @@ export const Editor = ({
 
   // the menu of what is held, or of the page
   const openMenu = useStable((x: number, y: number, isFinger: boolean) => {
+    if (isViewMode) {
+      return;
+    }
     const hit = getElementAt(
       getShownElements(),
       { x, y },
@@ -1019,6 +1035,16 @@ export const Editor = ({
       label: "Snap to objects",
       isOn: settings.isSnapping,
       onPress: () => changeSettings({ isSnapping: !settings.isSnapping }),
+    },
+    { label: "Zen mode", onPress: () => setIsZen(true) },
+    {
+      label: "View mode",
+      onPress: () => {
+        finishLine();
+        finishText();
+        setSelection([]);
+        setIsViewMode(true);
+      },
     },
   ];
 
@@ -1437,18 +1463,20 @@ export const Editor = ({
         <StatusBar
           barStyle={theme === THEME.DARK ? "light-content" : "dark-content"}
         />
-        <Toolbar
-          tool={tool}
-          onToolChange={changeTool}
-          status={editor.status}
-          onUndo={editor.canUndo ? () => editor.undo() : null}
-          onRedo={editor.canRedo ? () => editor.redo() : null}
-          onToggleTests={() => setIsTesting(!isTesting)}
-          onOpenMenu={() => setIsMenuOpen(true)}
-          onDragShape={dragShape}
-          onAddPicture={addPicture}
-          onAddEmbed={askForLink}
-        />
+        {!isZen && !isViewMode && (
+          <Toolbar
+            tool={tool}
+            onToolChange={changeTool}
+            status={editor.status}
+            onUndo={editor.canUndo ? () => editor.undo() : null}
+            onRedo={editor.canRedo ? () => editor.redo() : null}
+            onToggleTests={() => setIsTesting(!isTesting)}
+            onOpenMenu={() => setIsMenuOpen(true)}
+            onDragShape={dragShape}
+            onAddPicture={addPicture}
+            onAddEmbed={askForLink}
+          />
+        )}
         <View
           ref={pageRef}
           style={styles.page}
@@ -1470,13 +1498,15 @@ export const Editor = ({
             inkColor={toAndroidColor(toShown(tool.color, theme))}
             eraser={tool.kind === "eraser"}
             mode={
-              tool.kind === "select" ||
-              tool.kind === "line" ||
-              tool.kind === "arrow" ||
-              tool.kind === "text" ||
-              tool.kind === "fill" ||
-              tool.kind === "laser" ||
-              isShape(tool.kind)
+              isViewMode
+                ? "pan"
+                : tool.kind === "select" ||
+                  tool.kind === "line" ||
+                  tool.kind === "arrow" ||
+                  tool.kind === "text" ||
+                  tool.kind === "fill" ||
+                  tool.kind === "laser" ||
+                  isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"
                 ? "pan"
@@ -1495,16 +1525,30 @@ export const Editor = ({
             onPoint={onPoint}
             onPointMove={onPoint}
             onFingerTap={({ nativeEvent: { fingers } }) =>
-              fingers === 2 ? editor.undo() : editor.redo()
+              isViewMode ? null : fingers === 2 ? editor.undo() : editor.redo()
             }
           />
-          <ZoomBar
-            position={position}
-            hasSelection={hasSelection}
-            onZoom={zoom}
-            onReset={() => showPosition(zoomAround(position.value, size, 1))}
-            onFit={fit}
-          />
+          {(isZen || isViewMode) && (
+            <View style={styles.exit}>
+              <Button
+                label={
+                  isZen && !isViewMode ? "Exit zen mode" : "Exit view mode"
+                }
+                onPress={() =>
+                  isViewMode ? setIsViewMode(false) : setIsZen(false)
+                }
+              />
+            </View>
+          )}
+          {!isZen && (
+            <ZoomBar
+              position={position}
+              hasSelection={hasSelection}
+              onZoom={zoom}
+              onReset={() => showPosition(zoomAround(position.value, size, 1))}
+              onFit={fit}
+            />
+          )}
           {!isContentVisible && (
             <View style={styles.backToContent}>
               <Button label="Scroll back to content" onPress={fit} />
@@ -1526,7 +1570,7 @@ export const Editor = ({
               <Button label="Done" onPress={() => finishLine(true)} />
             </View>
           )}
-          {hasSelection && (
+          {hasSelection && !isZen && (
             <SelectionBar
               boxes={selectionBoxes}
               position={position}
@@ -1597,7 +1641,17 @@ export const Editor = ({
             <MainMenu
               items={mainMenuItems}
               onClose={() => setIsMenuOpen(false)}
-            />
+            >
+              <CanvasColors
+                color={canvasColor}
+                onChange={(color) => {
+                  setCanvasColor(color);
+                  note
+                    .saveAppState?.({ viewBackgroundColor: color })
+                    .catch(reportError);
+                }}
+              />
+            </MainMenu>
           )}
           {isTesting && (
             <TestPanel
@@ -1659,6 +1713,11 @@ const styles = StyleSheet.create({
   page: { flex: 1, overflow: "hidden" },
   backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
   done: { position: "absolute", bottom: 16, right: 16 },
+  exit: {
+    position: "absolute",
+    top: (StatusBar.currentHeight ?? 0) + 8,
+    right: 16,
+  },
   notice: {
     position: "absolute",
     top: 8,
