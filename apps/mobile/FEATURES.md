@@ -139,14 +139,14 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 ## System Design features (from master)
 
-- [ ] SD02 Component catalogue (15 components in 5 categories): the website's file reused, as it needs only the engine at run time
-- [ ] SD03 Components are ordinary element groups (body, decoration lines, label): any Excalidraw can open them; arrows bind to the body
-- [ ] SD04 MySQL and Redis logos with their credit lines: shown in an About screen too
-- [ ] SD01 Mode switch, kept per device: in the app's preferences, never in the note
-- [ ] SD05 Component bar with categories and previews: at the top, horizontal by default; previews by the same Skia renderer
-- [ ] SD06 Place by tap (at the visible centre, repeated taps offset) or by drag: pen or finger; preview under the pointer while dragging
+- [x] SD02 Component catalogue (15 components in 5 categories): the website's file reused, as it needs only the engine at run time. `excalidraw-app/data/systemDesign/components.ts` is used as it is (read only, through the `excalidraw-system-design` alias); names and categories come from the website's translations (V14)
+- [x] SD03 Components are ordinary element groups (body, decoration lines, label): any Excalidraw can open them; arrows bind to the body. Made by the website's own `createComponentElements`, placed on top in one undo step (`addAll`)
+- [x] SD04 MySQL and Redis logos with their credit lines: shown in an About screen too. The website's logo PNGs are stored as the note's files (under the website's ids) before the component that shows them; the owners' credit lines, in their fixed English wording, end the component bar. Not built: an About screen (no such screen yet); the bar is where the logos appear
+- [x] SD01 Mode switch, kept per device: in the app's preferences, never in the note. "System design mode" in the Menu, kept in the device settings (V01's table); it only shows or hides the component bar and its tools, and never changes the drawing
+- [x] SD05 Component bar with categories and previews: at the top, horizontal by default; previews by the same Skia renderer. Below the toolbar, scrolling sideways: each category's name, then its components drawn small by the page's own renderer (logos too, dark theme inverted as on the page) with their names. Hidden in zen and view mode
+- [x] SD06 Place by tap (at the visible centre, repeated taps offset) or by drag: pen or finger; preview under the pointer while dragging. A tap places it in the middle of the view, the next ones there shifted as the website shifts them (32 dp steps, new diagonals after 8) until the view moves; a drag down out of the bar, by pen or finger, shows the component at its size under the pointer (on the UI thread) and places it where it is let go on the page; a palm drag places nothing. It is then selected in Select, unless the pen tool was on (as on the website). Not built: joining a frame it is placed in
 - [ ] SD07 Lasso and double-sided arrow in the bar, in this mode only: part of the bar
-- [ ] SD08 Arrow tool stays active, and the next arrow does not grab the last one: default for every tool
+- [x] SD08 Arrow tool stays active, and the next arrow does not grab the last one: default for every tool. Tools stay on by default (T10); an arrow started where the last one ends is a new arrow and never binds to or changes the last one (tested)
 - [ ] SD09 Pen-only canvas: only the pen selects and moves; finger taps never select
 - [ ] SD10 Palm rejection everywhere, no long-press menu from a palm or a moving pen: native, and the same rule for the long-press menu
 - [ ] SD11 The pen mode switch stays visible once a pen was used

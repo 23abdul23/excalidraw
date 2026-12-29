@@ -99,6 +99,8 @@ const KEYS: Record<string, string> = {
   "Canvas colour": "labels.canvasBackground",
   Stats: "stats.title",
   "Gestures and keys": "helpDialog.title",
+  "System design mode": "systemDesign.mode",
+  Lasso: "toolBar.lasso",
 };
 
 const lookUp = (messages: Messages, key: string) => {
@@ -149,4 +151,12 @@ export const t = (text: string) => {
   }
   const key = KEYS[text];
   return (key && lookUp(messages!, key)) || text;
+};
+
+/** A text of the website by its key, in Android's language, else English. */
+export const tKey = (key: string) => {
+  if (!messages) {
+    setLocale(getAndroidLocale() ?? "en");
+  }
+  return lookUp(messages!, key) ?? lookUp(LOCALES.en(), key) ?? key;
 };

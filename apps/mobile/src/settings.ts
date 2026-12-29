@@ -14,6 +14,8 @@ export type Settings = {
   hasToolHints: boolean;
   /** L04: the minimap at the bottom right */
   hasMinimap: boolean;
+  /** SD01: the System Design mode: the component bar and its tools */
+  isSystemDesign: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   isSnapping: false,
   hasToolHints: true,
   hasMinimap: false,
+  isSystemDesign: false,
 };
 
 export type SettingsStore = Pick<Notes, "getSettings" | "setSetting">;

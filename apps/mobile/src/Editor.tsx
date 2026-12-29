@@ -137,6 +137,9 @@ import { getKeyCommand, KEYS_HELP } from "./keys";
 import { search } from "./search";
 import { SearchPanel } from "./SearchPanel";
 import { Minimap } from "./Minimap";
+import { ComponentBar } from "./ComponentBar";
+import { offsetRepeat, placeComponent } from "./systemDesign";
+import { getComponentPicture } from "./render/componentPreview";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -167,6 +170,7 @@ import type { MainMenuItem } from "./MainMenu";
 import type { FileNote } from "./FileSheet";
 import type { Document } from "../modules/files";
 import type { Command } from "./CommandPalette";
+import type { SystemDesignComponent } from "./systemDesign";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
 
@@ -261,6 +265,14 @@ export const Editor = ({
   /** V02: what a move snaps to, from when it starts */
   const snapTargets = useSharedValue<SnapTargets | null>(null);
   const snapLines = useSharedValue<number[]>([]);
+  /** SD06: the component being dragged onto the page, where it is */
+  const componentDrag = useSharedValue<{
+    picture: SkPicture;
+    x: number;
+    y: number;
+  } | null>(null);
+  /** SD06: how many were placed in a row at the middle of this view */
+  const repeats = useRef({ view: "", count: 0 });
   const [isFileOpen, setIsFileOpen] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageRef = useRef<ComponentRef<typeof View>>(null);
@@ -982,6 +994,73 @@ export const Editor = ({
       afterDrawing(shape.id);
     },
   );
+  /** SD06: places a component centred there, in one undo step; it stays
+   * selected, unless the pen was writing (as on the website) */
+  const addComponent = async (
+    component: SystemDesignComponent,
+    at: { x: number; y: number },
+  ) => {
+    try {
+      const ids = editor.getIds();
+      const { elements, files } = placeComponent(
+        component,
+        at,
+        editor.getElementsMap().get(ids[ids.length - 1]),
+      );
+      // (stored before anything shows them)
+      for (const { id, file } of files) {
+        await note.saveFile(id, file);
+        images.current.set(id, decodeImage(file));
+      }
+      await editor.addAll(elements);
+      if (tool.kind !== "pen") {
+        changeTool({ ...tool, kind: "select" });
+        setSelection(elements.map(({ id }) => id));
+      }
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  /** SD06: a tap places it in the middle of the view, a repeat beside it */
+  const placeAtCenter = (component: SystemDesignComponent) => {
+    const { x, y, scale } = position.value;
+    const view = `${x},${y},${scale}`;
+    const count = repeats.current.view === view ? repeats.current.count : 0;
+    repeats.current = { view, count: count + 1 };
+    const shifted = offsetRepeat(
+      { x: size.width / 2, y: size.height / 2 },
+      count,
+    );
+    addComponent(component, {
+      x: (shifted.x - x) / scale,
+      y: (shifted.y - y) / scale,
+    });
+  };
+
+  /** SD06: a component dragged out of its bar follows the pen, and is placed
+   * where it is let go on the page */
+  const dragComponent = (
+    component: SystemDesignComponent,
+    phase: DragPhase,
+    x: number,
+    y: number,
+  ) => {
+    const { x: left, y: top, scale } = position.value;
+    const viewX = x - pageAt.current.x;
+    const viewY = y - pageAt.current.y;
+    const isOnPage =
+      viewX >= 0 && viewY >= 0 && viewX < size.width && viewY < size.height;
+    const at = { x: (viewX - left) / scale, y: (viewY - top) / scale };
+    componentDrag.value =
+      (phase === "start" || phase === "move") && isOnPage
+        ? { picture: getComponentPicture(component, theme).picture, ...at }
+        : null;
+    if (phase === "drop" && isOnPage) {
+      addComponent(component, at);
+    }
+  };
+
   // T14: a shape's button dragged out of the toolbar places it where it drops
   const dragShape = (
     kind: ShapeKind,
@@ -1181,6 +1260,12 @@ export const Editor = ({
         finishText();
         setIsFileOpen(true);
       },
+    },
+    {
+      label: "System design mode",
+      isOn: settings.isSystemDesign,
+      onPress: () =>
+        changeSettings({ isSystemDesign: !settings.isSystemDesign }),
     },
     {
       label: "Grid",
@@ -1670,6 +1755,13 @@ export const Editor = ({
           laserNow.value,
           position.value.scale,
         );
+        const dragged = componentDrag.value;
+        if (dragged) {
+          canvas.save();
+          canvas.translate(dragged.x, dragged.y);
+          canvas.drawPicture(dragged.picture);
+          canvas.restore();
+        }
       } catch (error) {
         scheduleOnRN(reportError, describeError("drawDraft", error));
       }
@@ -1709,6 +1801,21 @@ export const Editor = ({
             onDragShape={dragShape}
             onAddPicture={addPicture}
             onAddEmbed={askForLink}
+          />
+        )}
+        {settings.isSystemDesign && !isZen && !isViewMode && (
+          <ComponentBar
+            tools={
+              <Button
+                label="Lasso"
+                isSelected={tool.kind === "select" && !tool.isBox}
+                onPress={() =>
+                  changeTool({ ...tool, kind: "select", isBox: false })
+                }
+              />
+            }
+            onPlace={placeAtCenter}
+            onDrag={dragComponent}
           />
         )}
         <View

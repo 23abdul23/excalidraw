@@ -116,3 +116,38 @@ declare module "excalidraw-encode" {
     encoded: string;
   };
 }
+
+// `excalidraw-app/data/systemDesign/components.ts`, the website's System
+// Design components (SD02), likewise.
+declare module "excalidraw-system-design" {
+  import type { ExcalidrawElement } from "@excalidraw/element/types";
+
+  export type SystemDesignCategory =
+    | "client"
+    | "network"
+    | "compute"
+    | "data"
+    | "messaging";
+
+  export type SystemDesignComponent = {
+    id: string;
+    /** a key of the website's translations */
+    labelKey: string;
+    category: SystemDesignCategory;
+    width: number;
+    height: number;
+  };
+
+  export const SYSTEM_DESIGN_COMPONENTS: readonly SystemDesignComponent[];
+
+  /** the logo files of a component, by id, as data URLs */
+  export const getComponentFiles: (
+    id: string,
+  ) => Record<string, { id: string; mimeType: string; dataURL: string }> | null;
+
+  /** its elements, a group with fresh ids, the body at 0, 0 */
+  export const createComponentElements: (
+    id: string,
+    label: string,
+  ) => readonly ExcalidrawElement[];
+}

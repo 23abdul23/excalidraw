@@ -11,9 +11,16 @@ const SNAPPING = path.join(repo, "packages/excalidraw/snapping.ts");
 const SVG = path.join(repo, "packages/excalidraw/renderer/staticSvgScene.ts");
 const SLOPPY = path.join(repo, "packages/sloppy/src/index.ts");
 const ENCODE = path.join(repo, "packages/excalidraw/data/encode.ts");
+const SYSTEM_DESIGN = path.join(
+  repo,
+  "excalidraw-app/data/systemDesign/components.ts",
+);
 
 config.watchFolders = [
   path.join(repo, "packages"),
+  // (the System Design components, SD02)
+  path.join(repo, "excalidraw-app/data/systemDesign"),
+  path.join(repo, "excalidraw-app/node_modules"),
   path.join(repo, "node_modules/.pnpm"),
 ];
 
@@ -42,6 +49,9 @@ config.resolver.resolveRequest = (context, name, platform) => {
   }
   if (name === "excalidraw-encode") {
     return { type: "sourceFile", filePath: ENCODE };
+  }
+  if (name === "excalidraw-system-design") {
+    return { type: "sourceFile", filePath: SYSTEM_DESIGN };
   }
   // the engine's `exports` map subpaths to .js names, while the files are .ts
   const subpath = /^@excalidraw\/([^/]+)\/(.+)$/.exec(name);
