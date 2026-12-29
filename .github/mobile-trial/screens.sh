@@ -37,11 +37,28 @@ tap_text() {
   return 0
 }
 
-shot 01-launch
+# the device must have finished booting, or the settings below are lost
+for _ in $(seq 20); do
+  [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android > /dev/null 2>&1 && break
+  sleep 3
+done
+
+# a failed screencap leaves an empty file
+for _ in 1 2 3 4 5; do
+  shot 01-launch
+  [ -s screens/01-launch.png ] && break
+  sleep 3
+done
 
 # a tablet-like screen; the check is over, so a restart of the app is fine
-adb shell wm size 2800x1980
-adb shell wm density 320
+for _ in 1 2 3 4 5; do
+  adb shell wm size 2800x1980
+  adb shell wm density 320
+  adb shell wm size | grep -q "Override size: 2800x1980" && break
+  sleep 3
+done
+adb shell wm size | grep -q "Override size: 2800x1980" ||
+  echo "wm size 2800x1980 did not take effect: $(adb shell wm size | tr '\n' ' ')" >> screens/links.txt
 
 # the size the screen really has now, as a fraction of it per point (percent)
 size=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
