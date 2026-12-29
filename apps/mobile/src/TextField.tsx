@@ -1,0 +1,61 @@
+import { StyleSheet, TextInput } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
+
+import { TEXT_LINE_HEIGHT } from "./texts";
+
+import type { SharedValue } from "react-native-reanimated";
+import type { PagePosition } from "../modules/pen";
+
+/**
+ * A native text field where new text goes, with the soft keyboard. It
+ * follows the page on the UI thread; its size is that of the zoom it opened
+ * at. shortcut: Android's font while typing, the Excalidraw font once drawn.
+ */
+export const TextField = ({
+  at,
+  position,
+  color,
+  onChangeText,
+  onDone,
+}: {
+  /** in page coordinates, and the zoom it opened at */
+  at: { x: number; y: number; scale: number };
+  position: SharedValue<PagePosition>;
+  color: string;
+  onChangeText: (text: string) => void;
+  onDone: () => void;
+}) => {
+  const style = useAnimatedStyle(() => {
+    const { x, y, scale } = position.value;
+    return {
+      transform: [
+        { translateX: x + at.x * scale },
+        { translateY: y + (at.y - TEXT_LINE_HEIGHT / 2) * scale },
+      ],
+    };
+  });
+  return (
+    <Animated.View style={[styles.field, style]}>
+      <TextInput
+        autoFocus
+        multiline
+        accessibilityLabel="Text"
+        onChangeText={onChangeText}
+        onBlur={onDone}
+        style={[
+          styles.input,
+          {
+            color,
+            fontSize: 20 * at.scale,
+            lineHeight: TEXT_LINE_HEIGHT * at.scale,
+          },
+        ]}
+      />
+    </Animated.View>
+  );
+};
+
+const styles = StyleSheet.create({
+  field: { position: "absolute", left: 0, top: 0 },
+  input: { padding: 0, minWidth: 48, textAlignVertical: "top" },
+});

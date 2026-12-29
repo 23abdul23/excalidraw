@@ -28,6 +28,8 @@ import { canDraw, toPageItem } from "./render/drawElement";
 import { drawSelection } from "./render/drawSelection";
 import { drawDraft, drawLineDraft } from "./render/drawDraft";
 import { lineStep, lineToElement } from "./lines";
+import { textToElement } from "./texts";
+import { TextField } from "./TextField";
 import { arrowToElement } from "./arrows";
 import { shapeToElement } from "./shapes";
 import { decodeImage } from "./render/images";
@@ -169,6 +171,17 @@ export const Editor = ({
   const shapeDraft = useSharedValue<ShapeDraft | null>(null);
   const lineKind = useSharedValue<"line" | "arrow" | null>(null);
   const lineDraft = useSharedValue<LineDraft | null>(null);
+  const isText = useSharedValue(false);
+  /** where the pen came down with the text tool */
+  const textDown = useSharedValue<{ x: number; y: number } | null>(null);
+  /** where new text is being typed */
+  const [typing, setTyping] = useState<{
+    x: number;
+    y: number;
+    scale: number;
+  } | null>(null);
+  const typingAt = useRef(typing);
+  const typed = useRef("");
   /** a line or arrow of several points is being drawn: "Done" ends it */
   const [isLineOpen, setIsLineOpen] = useState(false);
   const fromCenter = useSharedValue(false);
@@ -422,23 +435,55 @@ export const Editor = ({
     }
   });
 
+  /** Adds the text being typed, if any; `isByUser` when it is done with. */
+  const finishText = useStable((isByUser = false) => {
+    const at = typingAt.current;
+    if (!at) {
+      return;
+    }
+    typingAt.current = null;
+    setTyping(null);
+    const element = textToElement(typed.current, at, tool.color);
+    if (element) {
+      editor.add(element).catch(reportError);
+      if (isByUser) {
+        afterDrawing(element.id);
+      }
+    }
+  });
+
+  /** A tap with the text tool: ends the text being typed, or starts one. */
+  const tapText = useStable((x: number, y: number) => {
+    if (typingAt.current) {
+      finishText(true);
+      return;
+    }
+    typed.current = "";
+    typingAt.current = { x, y, scale: position.value.scale };
+    setTyping(typingAt.current);
+  });
+
   // (Android may close the app while it is away, and nothing else saves it)
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         finishLine();
+        finishText();
       }
     });
     return () => {
       subscription.remove();
       finishLine();
+      finishText();
     };
-  }, [finishLine]);
+  }, [finishLine, finishText]);
 
   const changeTool = (newTool: Tool) => {
     if (newTool.kind !== tool.kind) {
       finishLine();
+      finishText();
     }
+    isText.value = newTool.kind === "text";
     lineKind.value =
       newTool.kind === "line" || newTool.kind === "arrow" ? newTool.kind : null;
     keepRatio.value = newTool.keepRatio;
@@ -699,6 +744,26 @@ export const Editor = ({
     ({ phase, x, y, isFinger, isSideButton }) => {
       "worklet";
       try {
+        if (isText.value && phase !== "longpress") {
+          const down = textDown.value;
+          if (phase === "down") {
+            textDown.value = { x, y };
+          } else if (phase === "move") {
+            return;
+          } else if (
+            phase === "tap" ||
+            (phase === "up" &&
+              down &&
+              Math.hypot(x - down.x, y - down.y) * position.value.scale <
+                TAP_SLOP)
+          ) {
+            scheduleOnRN(tapText, x, y);
+          }
+          if (phase !== "down") {
+            textDown.value = null;
+          }
+          return;
+        }
         const linear = lineKind.value;
         if (linear && phase !== "longpress") {
           if (phase !== "tap" && !isFinger) {
@@ -895,6 +960,7 @@ export const Editor = ({
               tool.kind === "select" ||
               tool.kind === "line" ||
               tool.kind === "arrow" ||
+              tool.kind === "text" ||
               isShape(tool.kind)
                 ? "point"
                 : tool.kind === "hand"
@@ -928,6 +994,15 @@ export const Editor = ({
             <View style={styles.backToContent}>
               <Button label="Scroll back to content" onPress={fit} />
             </View>
+          )}
+          {typing && (
+            <TextField
+              at={typing}
+              position={position}
+              color={toShown(tool.color, theme)}
+              onChangeText={(text) => (typed.current = text)}
+              onDone={() => finishText(true)}
+            />
           )}
           {isLineOpen && (
             <View style={styles.done}>

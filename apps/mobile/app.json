@@ -6,7 +6,8 @@
     "version": "0.1.0",
     "platforms": ["android"],
     "android": {
-      "package": "app.aegisid.excalli.trial"
+      "package": "app.aegisid.excalli.trial",
+      "softwareKeyboardLayoutMode": "pan"
     },
     "plugins": [
       [
