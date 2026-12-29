@@ -53,6 +53,12 @@ import { getTapSize, shapeToElement } from "./shapes";
 import { getFileId, pictureToElement, toPictureFile } from "./pictures";
 import { embedToElement, getOpenableLink, toEmbedLink } from "./embeds";
 import { getColor, setColor, toAndroidColor } from "./colors";
+import {
+  DEFAULT_ITEM_STYLE,
+  getProperty,
+  setProperty,
+  withItemStyle,
+} from "./properties";
 import { pickPicture } from "./pickPicture";
 import {
   getAddedToFrame,
@@ -181,6 +187,7 @@ export const Editor = ({
     keepsTool: true,
     hasPressure: false,
     background: COLOR_PALETTE.transparent,
+    style: DEFAULT_ITEM_STYLE,
   });
   const [isTesting, setIsTesting] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -491,7 +498,9 @@ export const Editor = ({
             arrow: lineToElement(end, tool.color, tool.background),
             changed: [],
           };
-    editor.add(element, changed).catch(reportError);
+    editor
+      .add(withItemStyle(element, tool.style, tool.width), changed)
+      .catch(reportError);
     // drawn by now
     if (lineDraft.value?.isDone) {
       lineDraft.value = null;
@@ -755,17 +764,21 @@ export const Editor = ({
   const selectOnRN = useStable(onSelect);
   const addShape = useStable(
     (kind: ShapeKind, x0: number, y0: number, x: number, y: number) => {
-      const shape = shapeToElement(
-        kind,
-        { x: x0, y: y0 },
-        { x, y },
-        {
-          keepRatio: tool.keepRatio,
-          fromCenter: tool.fromCenter,
-          color: tool.color,
-          background: tool.background,
-          tapSlop: TAP_SLOP / position.value.scale,
-        },
+      const shape = withItemStyle(
+        shapeToElement(
+          kind,
+          { x: x0, y: y0 },
+          { x, y },
+          {
+            keepRatio: tool.keepRatio,
+            fromCenter: tool.fromCenter,
+            color: tool.color,
+            background: tool.background,
+            tapSlop: TAP_SLOP / position.value.scale,
+          },
+        ),
+        tool.style,
+        tool.width,
       );
       editor
         .add(
@@ -1367,6 +1380,12 @@ export const Editor = ({
                 strokeColor: getColor(getSelected(), "strokeColor"),
                 backgroundColor: getColor(getSelected(), "backgroundColor"),
               }}
+              getStyle={(property) => getProperty(getSelected(), property)}
+              onStyle={(property, value) =>
+                editor
+                  .transform(setProperty(getSelected(), property, value))
+                  ?.catch(reportError)
+              }
               onColor={(key, color) =>
                 editor
                   .transform(

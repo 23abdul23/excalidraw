@@ -6,6 +6,7 @@ import Animated, {
 
 import { Button } from "./Button";
 import { ColorButton } from "./ColorSheet";
+import { StyleButton } from "./StylePanel";
 import { placeBar } from "./selection";
 import { useUI } from "./theme";
 
@@ -14,6 +15,7 @@ import type { PagePosition } from "../modules/pen";
 import type { SelectionMove } from "./render/drawSelection";
 import type { SelectionBox } from "./selection";
 import type { ColorKey } from "./colors";
+import type { ComponentProps } from "react";
 
 /** The actions for the selected elements, beside them. */
 export const SelectionBar = ({
@@ -26,6 +28,8 @@ export const SelectionBar = ({
   onPressure,
   colors,
   onColor,
+  getStyle,
+  onStyle,
 }: {
   boxes: SharedValue<SelectionBox[]>;
   position: SharedValue<PagePosition>;
@@ -39,6 +43,8 @@ export const SelectionBar = ({
    * if none has one */
   colors: Record<ColorKey, string | null | undefined>;
   onColor: (key: ColorKey, color: string) => void;
+  getStyle: ComponentProps<typeof StyleButton>["getValue"];
+  onStyle: ComponentProps<typeof StyleButton>["onChange"];
 }) => {
   const ui = useUI();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -83,6 +89,7 @@ export const SelectionBar = ({
             />
           ),
       )}
+      <StyleButton getValue={getStyle} onChange={onStyle} />
       <Button label="Delete" onPress={onDelete} />
     </Animated.View>
   );

@@ -51,11 +51,11 @@ Rules that every item keeps: everything works with no network (offline-first); t
 
 - [x] S01 Stroke colour: swatches in the bar; full picker with hex in a bottom sheet. The toolbar keeps the website's five quick colours; "More colours" opens a bottom sheet with the website's whole stroke palette (each colour with its shades) and a field for any colour code (hex or a CSS name, checked by the engine's normalizeInputColor). For a selection, "Stroke colour" in the selection bar opens the same sheet and recolours what has a stroke, with the labels of shapes, as one undo step (the website's changeStrokeColor, sticky notes kept readable). The native live ink gets the colour in a form Android reads. Not built: recently used colours (the website lists the custom colours of the drawing; S03 pins colours)
 - [x] S02 Background colour: same. With the rectangle, diamond, ellipse, line and fill tools, the toolbar shows the website's five background picks (for Fill its bucket picks, white first) and a "Background" button that opens the whole background palette with a colour field. New shapes and lines get it (a line shows it once closed); Fill uses it, or the light shade of the pen colour while it is "no background". For a selection, "Background" in the selection bar fills what has a background (the website's changeBackgroundColor; a sticky note never becomes see-through), as one undo step
-- [ ] S05 Fill style: segmented control
-- [ ] S06 Stroke width: segmented control
-- [ ] S07 Stroke style (solid, dashed, dotted): segmented control
-- [ ] S08 Sloppiness: segmented control
-- [ ] S09 Edges (sharp or round): toggle
+- [x] S05 Fill style: segmented control. Hachure, cross-hatch, solid (zigzag shows as hachure, as on the website). The website's options and labels, in a "Style" sheet (rows of choices) from the toolbar for new shapes, lines and arrows, and from the selection bar for what is selected, as one undo step; only the rows that apply are shown (the engine's hasFillStyle, hasStrokeWidth, hasStrokeStyle, hasRoughness, canChangeRoundness)
+- [x] S06 Stroke width: segmented control. The toolbar's three widths now set new shapes, lines and arrows too, by the engine's getStrokeWidthByKey (1, 2, 4 for shapes; 0.5, 1, 2 for pen strokes); the selection's Style sheet has Thin, Bold, Extra bold
+- [x] S07 Stroke style (solid, dashed, dotted): segmented control. In the Style sheet, as S05
+- [x] S08 Sloppiness: segmented control. Architect, artist, cartoonist, in the Style sheet, as S05
+- [x] S09 Edges (sharp or round): toggle. Sharp or round in the Style sheet, as S05: adaptive radius for rectangles, embeds and images, proportional for the rest, as on the website; elbow arrows are left alone (arrow types are R*)
 - [ ] S10 Opacity: slider with a large thumb
 - [ ] S11 Copy and paste styles: long-press menu
 - [ ] S12 Shape switch (rectangle, diamond, ellipse; arrow and line types): button in the selection bar

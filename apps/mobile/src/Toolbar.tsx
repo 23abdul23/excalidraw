@@ -5,13 +5,17 @@ import {
 } from "@excalidraw/common";
 import { StatusBar, StyleSheet, Text, View } from "react-native";
 
+import type { ExcalidrawElementType } from "@excalidraw/element/types";
+
 import { Button } from "./Button";
 import { ColorButton, ColorSheet } from "./ColorSheet";
+import { StyleButton } from "./StylePanel";
 import { DragOut } from "./DragOut";
 import { PEN_COLORS, PEN_WIDTHS } from "./strokes";
 import { ThemeContext, toShown, useUI } from "./theme";
 
 import type { DragPhase } from "./DragOut";
+import type { ItemStyle } from "./properties";
 import type { PictureSource } from "./pickPicture";
 import type { SaveStatus } from "./noteEditor";
 import type { ShapeKind } from "./shapes";
@@ -60,6 +64,8 @@ export type Tool = Pen & {
   hasPressure: boolean;
   /** of new shapes and lines, and of fills ("transparent": none) */
   background: string;
+  /** of new shapes, lines and arrows; their stroke width is the pen's */
+  style: ItemStyle;
 };
 
 /** whether the tool draws what has a background */
@@ -271,6 +277,24 @@ export const Toolbar = ({
           />
         )}
       </View>
+      {(isShape(tool.kind) ||
+        tool.kind === "line" ||
+        tool.kind === "arrow") && (
+        <StyleButton
+          getValue={(property) =>
+            property.key !== "strokeWidth" &&
+            property.applies(tool.kind as ExcalidrawElementType)
+              ? tool.style[property.key]
+              : undefined
+          }
+          onChange={(property, value) =>
+            onToolChange({
+              ...tool,
+              style: { ...tool.style, [property.key]: value },
+            })
+          }
+        />
+      )}
       {hasToolBackground(tool.kind) && (
         <View style={styles.group} accessibilityRole="radiogroup">
           {(tool.kind === "fill"
