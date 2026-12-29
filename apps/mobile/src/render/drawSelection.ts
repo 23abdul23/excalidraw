@@ -1,7 +1,8 @@
 import { PaintStyle, Skia } from "react-native-skia";
 
-import type { SkCanvas, SkPicture } from "react-native-skia";
 import { getFrame, getHandles, HANDLE_SIZE } from "../selection";
+
+import type { SkCanvas, SkPicture } from "react-native-skia";
 
 import type { HandleType, SelectionBox } from "../selection";
 
@@ -88,6 +89,52 @@ const applyMove = (
   canvas.rotate(-degrees, cx, cy);
 };
 
+/** (before drawSelection, which keeps it when it is made) */
+const drawHandles = (
+  canvas: SkCanvas,
+  frame: SelectionBox,
+  scale: number,
+  isMultiple: boolean,
+  paint: ReturnType<typeof Skia.Paint>,
+) => {
+  "worklet";
+  const [left, top, right, bottom, angle] = frame;
+  paint.setPathEffect(null);
+  if (isMultiple) {
+    const padding = 6 / scale;
+    canvas.drawRect(
+      Skia.XYWHRect(
+        left - padding,
+        top - padding,
+        right - left + 2 * padding,
+        bottom - top + 2 * padding,
+      ),
+      paint,
+    );
+  }
+  const fill = Skia.Paint();
+  fill.setColor(Skia.Color("white"));
+  // drawn smaller than they can be touched
+  const size = (0.6 * HANDLE_SIZE) / scale;
+  for (const { type, x, y } of getHandles(frame, scale, isMultiple)) {
+    canvas.save();
+    canvas.rotate((angle * 180) / Math.PI, x, y);
+    if (type === "rotation") {
+      canvas.drawCircle(x, y, size / 2, fill);
+      canvas.drawCircle(x, y, size / 2, paint);
+    } else {
+      const rect = Skia.RRectXY(
+        Skia.XYWHRect(x - size / 2, y - size / 2, size, size),
+        size / 4,
+        size / 4,
+      );
+      canvas.drawRRect(rect, fill);
+      canvas.drawRRect(rect, paint);
+    }
+    canvas.restore();
+  }
+};
+
 /** the website's selection colour */
 export const SELECTION_COLOR = "#6965db";
 
@@ -169,49 +216,4 @@ export const drawSelection = (
     drawHandles(canvas, frame, scale, boxes.length > 1, paint);
   }
   canvas.restore();
-};
-
-const drawHandles = (
-  canvas: SkCanvas,
-  frame: SelectionBox,
-  scale: number,
-  isMultiple: boolean,
-  paint: ReturnType<typeof Skia.Paint>,
-) => {
-  "worklet";
-  const [left, top, right, bottom, angle] = frame;
-  paint.setPathEffect(null);
-  if (isMultiple) {
-    const padding = 6 / scale;
-    canvas.drawRect(
-      Skia.XYWHRect(
-        left - padding,
-        top - padding,
-        right - left + 2 * padding,
-        bottom - top + 2 * padding,
-      ),
-      paint,
-    );
-  }
-  const fill = Skia.Paint();
-  fill.setColor(Skia.Color("white"));
-  // drawn smaller than they can be touched
-  const size = (0.6 * HANDLE_SIZE) / scale;
-  for (const { type, x, y } of getHandles(frame, scale, isMultiple)) {
-    canvas.save();
-    canvas.rotate((angle * 180) / Math.PI, x, y);
-    if (type === "rotation") {
-      canvas.drawCircle(x, y, size / 2, fill);
-      canvas.drawCircle(x, y, size / 2, paint);
-    } else {
-      const rect = Skia.RRectXY(
-        Skia.XYWHRect(x - size / 2, y - size / 2, size, size),
-        size / 4,
-        size / 4,
-      );
-      canvas.drawRRect(rect, fill);
-      canvas.drawRRect(rect, paint);
-    }
-    canvas.restore();
-  }
 };
