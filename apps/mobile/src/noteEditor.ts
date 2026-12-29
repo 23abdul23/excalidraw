@@ -1,5 +1,12 @@
 import { arrayToMap } from "@excalidraw/common";
-import { newElementWith, syncMovedIndices } from "@excalidraw/element";
+import {
+  fixBindingsAfterDeletion,
+  isFrameLikeElement,
+  newElementWith,
+  syncMovedIndices,
+} from "@excalidraw/element";
+
+import { restoreElement } from "excalidraw-restore";
 
 import type {
   ExcalidrawElement,
@@ -8,8 +15,6 @@ import type {
   NonDeletedExcalidrawElement,
   OrderedExcalidrawElement,
 } from "@excalidraw/element/types";
-
-import { restoreElement } from "excalidraw-restore";
 
 import { logError } from "./errors";
 import { getErasedIds } from "./eraser";
@@ -189,7 +194,11 @@ export class NoteEditor {
     this.delete(getErasedIds(elements, eraser));
   }
 
-  /** Deletes these elements and their labels, in one step of the history. */
+  /**
+   * Deletes these elements and their labels, in one step of the history,
+   * with what that changes of the rest, as on the website: arrows bound to
+   * them come loose, and what was in a deleted frame stays, out of it.
+   */
   delete(ids: readonly string[]) {
     const labels = ids.flatMap(
       (id) =>
@@ -201,12 +210,32 @@ export class NoteEditor {
       this.getElement(id),
     );
     if (deleted.length) {
-      const step: Step = new Map(
-        deleted.map((id) => [
-          id,
-          { before: { isDeleted: false }, after: { isDeleted: true } },
-        ]),
+      const isDeleted = new Set(deleted);
+      // (the engine changes them in place)
+      const copies = this.getIds().flatMap((id) => {
+        const element = this.getElement(id);
+        return element ? [{ ...element }] : [];
+      });
+      const gone = copies.filter(({ id }) => isDeleted.has(id));
+      fixBindingsAfterDeletion(copies, gone);
+      const frames = new Set(
+        gone.filter(isFrameLikeElement).map(({ id }) => id),
       );
+      const step = this.getPatches(
+        copies
+          .filter(({ id }) => !isDeleted.has(id))
+          .map((element) =>
+            element.frameId && frames.has(element.frameId)
+              ? { ...element, frameId: null }
+              : element,
+          ),
+      );
+      for (const id of deleted) {
+        step.set(id, {
+          before: { isDeleted: false },
+          after: { isDeleted: true },
+        });
+      }
       this.addStep(step);
       return this.apply(step, "after");
     }

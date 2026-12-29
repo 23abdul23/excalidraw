@@ -504,6 +504,58 @@ describe("NoteEditor with elements of a file", () => {
     expect(editor.canUndo).toBe(false);
   });
 
+  it("loosens arrows from what is deleted, and takes things out of a deleted frame, in the same step", async () => {
+    await openWith([
+      {
+        id: "box",
+        type: "rectangle",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        boundElements: [{ id: "arrow", type: "arrow" }],
+      },
+      {
+        id: "arrow",
+        type: "arrow",
+        x: 100,
+        y: 25,
+        width: 100,
+        height: 0,
+        points: [
+          [0, 0],
+          [100, 0],
+        ],
+        startBinding: { elementId: "box", fixedPoint: [1, 0.5], mode: "orbit" },
+        endBinding: null,
+      },
+      { id: "frame", type: "frame", x: 300, y: 0, width: 200, height: 200 },
+      {
+        id: "child",
+        type: "ellipse",
+        x: 320,
+        y: 20,
+        width: 50,
+        height: 50,
+        frameId: "frame",
+      },
+    ]);
+    await editor.delete(["box", "frame"]);
+    expect(editor.getElement("arrow")).toHaveProperty("startBinding", null);
+    expect(editor.getElement("child")!.frameId).toBeNull();
+    editor.undo();
+    expect(editor.getElement("box")).not.toBeNull();
+    expect(editor.getElement("arrow")).toHaveProperty(
+      "startBinding.elementId",
+      "box",
+    );
+    expect(editor.getElement("child")!.frameId).toBe("frame");
+    expect(editor.canUndo).toBe(false);
+    await whenSaved();
+    const rows = getRows();
+    expect(rows.find(({ id }) => id === "child")!.frameId).toBe("frame");
+  });
+
   it("knows the types that the engine can repair", async () => {
     await openWith(
       KNOWN.map((type, i) => ({
