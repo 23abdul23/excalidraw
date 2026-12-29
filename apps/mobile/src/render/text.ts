@@ -5,10 +5,11 @@ import {
 } from "@excalidraw/element";
 import { Skia } from "react-native-skia";
 
+import type { ExcalidrawTextElement } from "@excalidraw/element/types";
+
 import FONT_FILES from "../../assets/fonts/files.json";
 import { toShown } from "../theme";
 
-import type { ExcalidrawTextElement } from "@excalidraw/element/types";
 import type { Theme } from "../theme";
 import type {
   SkCanvas,
@@ -18,6 +19,8 @@ import type {
 
 /** Android's own fonts, for what the app's fonts lack (Chinese, emoji, ...) */
 const SYSTEM_FAMILIES = new Set(["sans-serif", "monospace"]);
+/** how the engine names a custom font in a CSS font string */
+const CUSTOM_FONT_PREFIX = "xf-";
 
 let fonts: SkTypefaceFontProvider | null = null;
 
@@ -51,6 +54,10 @@ const parseFont = (font: string) => {
           ? FONT_FILES[family as keyof typeof FONT_FILES]
           : SYSTEM_FAMILIES.has(family)
           ? [family]
+          : // X03: a font the app hasn't (a Google font, by the engine's name
+          // for it) is drawn and measured with the website's sans-serif
+          family.startsWith(CUSTOM_FONT_PREFIX)
+          ? FONT_FILES.Nunito
           : [],
       ),
   };

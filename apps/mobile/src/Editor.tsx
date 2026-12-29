@@ -190,7 +190,7 @@ import { getPressure, setPressure } from "./style";
 import { GRID_COLORS, GRID_SIZE, snapToGrid } from "./grid";
 import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
-import { colorPins, toPins } from "./pins";
+import { colorPins, fontPins, toPins } from "./pins";
 import { editText, getEditBox, getTextToEdit } from "./editText";
 import { getFixedWidthTexts, resetTextWidth } from "./textWidth";
 import {
@@ -214,6 +214,9 @@ import { getStats, setStat } from "./stats";
 import { getToolHint, TOOL_NAMES } from "./toolHints";
 import { CommandPalette } from "./CommandPalette";
 import { HelpSheet } from "./HelpSheet";
+import { AboutSheet } from "./AboutSheet";
+import { TextButton } from "./TextSheet";
+import { getCopiedText, getTextStyle, setTextStyle } from "./textStyle";
 import { getKeyCommand, KEYS_HELP } from "./keys";
 import { search } from "./search";
 import { SearchPanel } from "./SearchPanel";
@@ -342,9 +345,17 @@ export const Editor = ({
   // S03: the pins of this device, saved as they change
   useEffect(
     () =>
-      colorPins.connect(toPins(settings.pinnedColors), (pins) =>
-        changeSettings({ pinnedColors: [...pins] }),
-      ),
+      [
+        colorPins.connect(toPins(settings.pinnedColors), (pins) =>
+          changeSettings({ pinnedColors: [...pins] }),
+        ),
+        fontPins.connect(toPins(settings.pinnedFonts), (pins) =>
+          changeSettings({ pinnedFonts: [...pins] }),
+        ),
+      ].reduce((a, b) => () => {
+        a();
+        b();
+      }),
     // (only the saved pins: later ones are the store's)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -358,6 +369,7 @@ export const Editor = ({
   const [isStats, setIsStats] = useState(false);
   /** V11: the gestures and keys */
   const [isHelp, setIsHelp] = useState(false);
+  const [isAbout, setIsAbout] = useState(false);
   /** L03: the search field is open */
   const [isSearching, setIsSearching] = useState(false);
   /** L05: the command palette is open */
@@ -1517,6 +1529,11 @@ export const Editor = ({
   const getSelected = () =>
     [...selectedIds.current].flatMap((id) => editor.getElement(id) ?? []);
 
+  // X02-X05: of the selected texts and labels; null without
+  const textStyle = hasSelection
+    ? getTextStyle(getSelected(), editor.getElementsMap())
+    : null;
+
   // S12
   const getShapeSwitch = () => {
     const types = getSwitchTypes(getSelected());
@@ -1925,6 +1942,9 @@ export const Editor = ({
         ];
   };
 
+  const copiedText = hasSelection
+    ? getCopiedText(getSelected(), editor.getElementsMap())
+    : "";
   const menuItems: MenuItem[] = hasSelection
     ? [
         ...(menuAt ? [...getSliceItems(), ...getLineItems()] : []),
@@ -1939,6 +1959,15 @@ export const Editor = ({
         { label: "Delete", onPress: deleteSelected },
         { label: "Duplicate", onPress: () => duplicate() },
         { label: "Lock", onPress: () => lock(selectedIds.current, true) },
+        // X10 (Android shows that it was copied)
+        ...(copiedText
+          ? [
+              {
+                label: "Copy text",
+                onPress: () => setClipboardText(copiedText).catch(reportError),
+              },
+            ]
+          : []),
         // S11
         {
           label: "Copy styles",
@@ -2041,6 +2070,7 @@ export const Editor = ({
     { label: "Search", onPress: () => setIsSearching(true) },
     { label: "Command palette", onPress: () => setIsPalette(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
+    { label: "About", onPress: () => setIsAbout(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     ...(settings.isSystemDesign
       ? [
@@ -2931,7 +2961,24 @@ export const Editor = ({
                   )
                   ?.catch(reportError)
               }
-            />
+            >
+              {textStyle && (
+                <TextButton
+                  style={textStyle}
+                  onChange={(change) =>
+                    editor
+                      .transform(
+                        setTextStyle(
+                          getShownElements(),
+                          selectedIds.current,
+                          change,
+                        ),
+                      )
+                      ?.catch(reportError)
+                  }
+                />
+              )}
+            </SelectionBar>
           )}
           {isArranging && hasSelection && (
             <ArrangeSheet
@@ -3044,6 +3091,7 @@ export const Editor = ({
               onClose={() => setIsPalette(false)}
             />
           )}
+          {isAbout && <AboutSheet onClose={() => setIsAbout(false)} />}
           {isHelp && (
             <HelpSheet keys={KEYS_HELP} onClose={() => setIsHelp(false)} />
           )}

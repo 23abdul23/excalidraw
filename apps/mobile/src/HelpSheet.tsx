@@ -8,7 +8,10 @@ import {
 } from "react-native";
 
 import { Button } from "./Button";
+import { t } from "./i18n";
 import { useUI } from "./theme";
+
+import type { ReactNode } from "react";
 
 /** what each gesture does: the tablet's shortcut list */
 export const GESTURES: [string, string][] = [
@@ -24,6 +27,41 @@ export const GESTURES: [string, string][] = [
   ["Drag a shape out of the toolbar", "Places it where it is let go"],
   ["Palm on the screen", "Ignored while the pen writes"],
 ];
+
+/** A sheet from the bottom, that scrolls, with Close. */
+export const Sheet = ({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+}) => {
+  const ui = useUI();
+  return (
+    <Modal transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable
+        style={styles.backdrop}
+        onPress={onClose}
+        accessibilityLabel="Close"
+      />
+      <View style={[styles.sheet, { backgroundColor: ui.bar }]}>
+        <ScrollView contentContainerStyle={styles.content}>
+          {children}
+        </ScrollView>
+        <Button label="Close" onPress={onClose} />
+      </View>
+    </Modal>
+  );
+};
+
+export const SheetTitle = ({ children }: { children: string }) => {
+  const ui = useUI();
+  return (
+    <Text style={[styles.title, { color: ui.text }]} accessibilityRole="header">
+      {t(children)}
+    </Text>
+  );
+};
 
 /** V11, V12: the gestures, and the keys of a hardware keyboard. */
 export const HelpSheet = ({
@@ -42,24 +80,12 @@ export const HelpSheet = ({
       </View>
     ));
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        onPress={onClose}
-        accessibilityLabel="Close"
-      />
-      <View style={[styles.sheet, { backgroundColor: ui.bar }]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.title, { color: ui.text }]}>Gestures</Text>
-          {table(GESTURES)}
-          <Text style={[styles.title, { color: ui.text }]}>
-            With a keyboard
-          </Text>
-          {table(keys)}
-        </ScrollView>
-        <Button label="Close" onPress={onClose} />
-      </View>
-    </Modal>
+    <Sheet onClose={onClose}>
+      <SheetTitle>Gestures</SheetTitle>
+      {table(GESTURES)}
+      <SheetTitle>With a keyboard</SheetTitle>
+      {table(keys)}
+    </Sheet>
   );
 };
 

@@ -16,7 +16,7 @@ import type { PagePosition } from "../modules/pen";
 import type { SelectionMove } from "./render/drawSelection";
 import type { SelectionBox } from "./selection";
 import type { ColorKey } from "./colors";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** The actions for the selected elements, beside them. */
 export const SelectionBar = ({
@@ -33,6 +33,7 @@ export const SelectionBar = ({
   onStyle,
   onArrange,
   shapeSwitch,
+  children,
 }: {
   boxes: SharedValue<SelectionBox[]>;
   position: SharedValue<PagePosition>;
@@ -52,6 +53,8 @@ export const SelectionBar = ({
   onArrange: () => void;
   /** null if the selection can't switch shape */
   shapeSwitch: ComponentProps<typeof ShapeSwitch> | null;
+  /** more buttons, after Style */
+  children?: ReactNode;
 }) => {
   const ui = useUI();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -97,6 +100,7 @@ export const SelectionBar = ({
           ),
       )}
       <StyleButton getValue={getStyle} onChange={onStyle} />
+      {children}
       {shapeSwitch && <ShapeSwitch {...shapeSwitch} />}
       <Button label="Arrange" onPress={onArrange} />
       <Button label="Delete" onPress={onDelete} />

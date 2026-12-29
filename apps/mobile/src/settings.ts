@@ -18,6 +18,8 @@ export type Settings = {
   isSystemDesign: boolean;
   /** S03: the pinned colours, in their order */
   pinnedColors: string[];
+  /** S03, X02: the pinned fonts (font families as text), in their order */
+  pinnedFonts: string[];
   /** SD13: the edge the component bar is at (see `toEdge`) */
   componentBarEdge: string;
 };
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hasMinimap: false,
   isSystemDesign: false,
   pinnedColors: [],
+  pinnedFonts: [],
   componentBarEdge: "top",
 };
 

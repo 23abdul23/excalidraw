@@ -68,3 +68,5 @@ export const createPins = () => {
 };
 
 export const colorPins = createPins();
+/** (X02: font families, as text) */
+export const fontPins = createPins();

@@ -105,6 +105,19 @@ const KEYS: Record<string, string> = {
   "Gestures and keys": "helpDialog.title",
   "System design mode": "systemDesign.mode",
   Lasso: "toolBar.lasso",
+  "Copy text": "labels.copyText",
+  "Font family": "labels.fontFamily",
+  "Font size": "labels.fontSize",
+  "Text align": "labels.textAlign",
+  Small: "labels.small",
+  Medium: "labels.medium",
+  Large: "labels.large",
+  "Very large": "labels.veryLarge",
+  Left: "labels.left",
+  Center: "labels.center",
+  Right: "labels.right",
+  Bigger: "labels.increaseFontSize",
+  Smaller: "labels.decreaseFontSize",
 };
 
 const lookUp = (messages: Messages, key: string) => {
