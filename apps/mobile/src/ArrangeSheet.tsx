@@ -2,6 +2,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { align, canAlign, canDistribute, distribute, reorder } from "./arrange";
 import { Button } from "./Button";
+import { canGroup, canUngroup, groupSelected, ungroupSelected } from "./groups";
 import { useUI } from "./theme";
 
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
@@ -11,7 +12,7 @@ type Elements = readonly NonDeletedExcalidrawElement[];
 type Action = { label: string; run: () => NonDeletedExcalidrawElement[] };
 
 /**
- * The selection's arrange commands (layers, align, distribute), in a sheet at
+ * The selection's arrange commands (layers, group, align, distribute), in a sheet at
  * the bottom of the screen: the website's buttons, 48 dp each.
  */
 export const ArrangeSheet = ({
@@ -55,6 +56,22 @@ export const ArrangeSheet = ({
       ],
     ],
   ];
+  const grouping: Action[] = [];
+  if (canGroup(elements, ids, group)) {
+    grouping.push({
+      label: "Group",
+      run: () => groupSelected(elements, ids, group),
+    });
+  }
+  if (canUngroup(elements, ids, group)) {
+    grouping.push({
+      label: "Ungroup",
+      run: () => ungroupSelected(elements, ids, group),
+    });
+  }
+  if (grouping.length) {
+    sections.push(["Group", grouping]);
+  }
   if (canAlign(elements, ids, group)) {
     const to = (position: "start" | "center" | "end", axis: "x" | "y") => () =>
       align(elements, ids, { position, axis }, group);

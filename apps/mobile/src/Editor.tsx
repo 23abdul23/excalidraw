@@ -94,6 +94,7 @@ import { setPenDown } from "./penActivity";
 import { SelectionBar } from "./SelectionBar";
 import { ContextMenu } from "./ContextMenu";
 import { ArrangeSheet } from "./ArrangeSheet";
+import { deselectGroups, getGroupToEdit, selectGroups } from "./groups";
 import { getElementAt } from "./hitTest";
 import {
   DEFAULT_PEN,
@@ -146,6 +147,9 @@ import type { SnapTargets } from "./snapping";
 import type { MainMenuItem } from "./MainMenu";
 
 const AnimatedPenView = Animated.createAnimatedComponent(PenView);
+
+/** O04: two taps closer in time than this, in ms, are a double tap */
+const DOUBLE_TAP_TIME = 500;
 
 /** A function that stays the same and calls the latest `callback`: worklets
  * keep the functions they were made with. */
@@ -269,6 +273,10 @@ export const Editor = ({
   /** how the selected elements look, to move them */
   const selectionPictures = useSharedValue<SkPicture[]>([]);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
+  /** O04: the group whose elements are selected one by one */
+  const editingGroupId = useRef<string | null>(null);
+  /** the element of the last tap in Select, and when */
+  const lastTap = useRef<{ id: string; time: number } | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   /** where the long-press menu is open, in page coordinates */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -474,7 +482,14 @@ export const Editor = ({
   /** Selects these elements, of those still there. */
   const setSelection = (ids: Iterable<string>) => {
     const elementsMap = editor.getElementsMap();
-    const elements = [...ids].flatMap((id) => {
+    // O04: whole groups, as on the website
+    const grouped = selectGroups(
+      getShownElements(),
+      new Set(ids),
+      editingGroupId.current,
+    );
+    editingGroupId.current = grouped.editingGroupId;
+    const elements = [...grouped.ids].flatMap((id) => {
       const element = editor.getElement(id);
       return element ? [element] : [];
     });
@@ -780,12 +795,37 @@ export const Editor = ({
       }
     }
     const before = selectedIds.current;
-    const after = select(getShownElements(), start, end, {
+    const isAdding = tool.isAdding || isSideButton;
+    const selected = select(getShownElements(), start, end, {
       zoom: position.value.scale,
       isFinger,
       selectedIds: before,
-      isAdding: tool.isAdding || isSideButton,
+      isAdding,
     });
+    // O04: a tap takes a group out whole; a double tap on the selected group
+    // edits inside it
+    const after = isAdding
+      ? deselectGroups(
+          getShownElements(),
+          before,
+          selected,
+          editingGroupId.current,
+        )
+      : selected;
+    if (isTap && !isAdding && after.size === 1) {
+      const [id] = after;
+      const last = lastTap.current;
+      lastTap.current = { id, time: Date.now() };
+      const element = before.has(id) ? editor.getElement(id) : null;
+      const group = element && getGroupToEdit(element, editingGroupId.current);
+      if (
+        group &&
+        last?.id === id &&
+        Date.now() - last.time < DOUBLE_TAP_TIME
+      ) {
+        editingGroupId.current = group;
+      }
+    }
     // T16: a tap on the embed already selected opens it in the browser
     const tapped = [...after];
     const embed =
@@ -1483,7 +1523,7 @@ export const Editor = ({
             <ArrangeSheet
               elements={getShownElements()}
               selectedIds={selectedIds.current}
-              editingGroupId={null}
+              editingGroupId={editingGroupId.current}
               onTransform={(changed) =>
                 editor.transform(changed)?.catch(reportError)
               }
