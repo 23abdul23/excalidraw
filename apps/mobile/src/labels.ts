@@ -81,7 +81,7 @@ export const getLabelBox = (container: NonDeletedExcalidrawElement) => {
 };
 
 /** a scene of copies, and what of it changed or is new at the end */
-const onCopies = (
+export const onCopies = (
   elements: Elements,
   change: (scene: Scene, ordered: NonDeletedExcalidrawElement[]) => void,
 ): LabelChange => {

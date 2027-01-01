@@ -148,6 +148,8 @@ import {
 import { drawLineKnobs, getLineKnobAt } from "./render/drawLineKnobs";
 import type { LineDrag, LineKnobs } from "./render/drawLineKnobs";
 import type { FlowBox, FlowDirection, FlowDrag } from "./render/drawFlowKnobs";
+import { addTipText, getTipEnds, getTipKnobAt, getTipTextBox } from "./tipText";
+import { drawTipKnobs } from "./render/drawTipKnobs";
 import {
   canWrapInFrame,
   getFrameContents,
@@ -243,6 +245,7 @@ import { getComponentPicture } from "./render/componentPreview";
 import type { LinkBadge } from "./links";
 
 import type { ArcDrag, ArcHandles } from "./render/drawArcHandles";
+import type { TipEnd } from "./tipText";
 
 import type { SkImage, SkPicture } from "react-native-skia";
 import type { ComponentRef } from "react";
@@ -471,6 +474,12 @@ export const Editor = ({
     labelFor?: NonDeletedExcalidrawElement;
     /** L01: the link of these elements, being changed */
     linkFor?: string[];
+    /** X08: the arrow end a new text is typed at */
+    tip?: {
+      arrow: NonDeletedExcalidrawElement;
+      startOrEnd: TipEnd["startOrEnd"];
+      textAlign: string;
+    };
   } | null>(null);
   const typingAt = useRef(typing);
   const typed = useRef("");
@@ -490,6 +499,8 @@ export const Editor = ({
    * the one being dragged */
   const lineKnobs = useSharedValue<LineKnobs | null>(null);
   const lineDrag = useSharedValue<LineDrag | null>(null);
+  /** X08: the selected arrow's free ends, with a "+T" knob each */
+  const tipEnds = useSharedValue<TipEnd[]>([]);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   /** O04: the group whose elements are selected one by one */
   const editingGroupId = useRef<string | null>(null);
@@ -849,6 +860,8 @@ export const Editor = ({
         : null;
     const flowNode = getFlowNode(elements);
     flowBox.value = flowNode && toFlowBox(flowNode);
+    // (not while its points are edited)
+    tipEnds.value = lineKnobs.value ? [] : getTipEnds(elements, elementsMap);
     selectionBoxes.value = elements.map((element) =>
       getSelectionBox(element, elementsMap),
     );
@@ -972,6 +985,18 @@ export const Editor = ({
       }
       return;
     }
+    if (at.tip) {
+      const { added, changed } = addTipText(
+        getShownElements(),
+        at.tip.arrow.id,
+        at.tip.startOrEnd,
+        typed.current,
+      );
+      if (added.length) {
+        editor.addAll(added, changed).catch(reportError);
+      }
+      return;
+    }
     if (at.text) {
       const { id } = at.text;
       const changed = typed.current.trim()
@@ -1035,6 +1060,26 @@ export const Editor = ({
     };
     setTyping(typingAt.current);
   };
+
+  /** X08: opens a field to type a new text at the selected arrow's end */
+  const startTipText = useStable((startOrEnd: TipEnd["startOrEnd"]) => {
+    const [arrow] = getSelected();
+    const box =
+      arrow && getTipTextBox(arrow, startOrEnd, editor.getElementsMap());
+    if (!box) {
+      return;
+    }
+    finishText(true);
+    setSelection([]);
+    typed.current = "";
+    const { textAlign, ...at } = box;
+    typingAt.current = {
+      ...at,
+      scale: position.value.scale,
+      tip: { arrow, startOrEnd, textAlign },
+    };
+    setTyping(typingAt.current);
+  });
 
   /** A tap with the text tool: ends the text being typed, changes the text
    * tapped (or types a shape's new label), or starts one. */
@@ -1805,6 +1850,17 @@ export const Editor = ({
     setSelection(added.filter(isSelectable).map(({ id }) => id));
   };
 
+  /** X08: the knobs' action, for screen readers too */
+  const getTipItems = (): MenuItem[] =>
+    getTipEnds(getSelected(), editor.getElementsMap()).map(
+      ({ startOrEnd }) => ({
+        label:
+          startOrEnd === "end"
+            ? "Text at the arrow's tip"
+            : "Text at the arrow's start",
+        onPress: () => startTipText(startOrEnd),
+      }),
+    );
   /** O09: the frame commands for the selection */
   /** X06: bind, unbind or wrap the selected texts */
   const getLabelItems = (): MenuItem[] => {
@@ -2100,6 +2156,7 @@ export const Editor = ({
         ...(menuAt ? getCropItems() : []),
         ...(menuAt ? getFrameItems() : []),
         ...(menuAt ? getLabelItems() : []),
+        ...(menuAt ? getTipItems() : []),
         { label: "Copy", onPress: () => copySelected().catch(reportError) },
         {
           label: "Cut",
@@ -2738,6 +2795,16 @@ export const Editor = ({
           }
           return;
         }
+        // X08: a tap on the selected arrow's "+T" knob types a text at its end
+        const tip =
+          (phase === "down" || phase === "tap") && !selectionMove.value
+            ? getTipKnobAt(tipEnds.value, x, y, position.value.scale)
+            : null;
+        if (tip && !(isFinger && isPenOnly.value)) {
+          selectionDrag.value = null;
+          scheduleOnRN(startTipText, tip);
+          return;
+        }
         const drag = selectionDrag.value;
         const move = selectionMove.value;
         const { scale } = position.value;
@@ -2893,6 +2960,11 @@ export const Editor = ({
           position.value.scale,
         );
         drawBadges(canvas, linkBadges.value, position.value.scale);
+        drawTipKnobs(
+          canvas,
+          selectionMove.value ? [] : tipEnds.value,
+          position.value.scale,
+        );
         drawArcHandles(
           canvas,
           selectionMove.value ? null : arcHandles.value,
@@ -3041,7 +3113,8 @@ export const Editor = ({
               at={typing}
               position={position}
               color={toShown(
-                (typing.text ?? typing.labelFor)?.strokeColor ?? tool.color,
+                (typing.text ?? typing.labelFor ?? typing.tip?.arrow)
+                  ?.strokeColor ?? tool.color,
                 theme,
               )}
               name={
@@ -3059,11 +3132,11 @@ export const Editor = ({
                       textAlign: typing.text.textAlign,
                       width: typing.width,
                     }
-                  : typing.labelFor && {
+                  : (typing.labelFor || typing.tip) && {
                       text: "",
                       fontSize: DEFAULT_FONT_SIZE,
                       lineHeight: getLineHeight(DEFAULT_FONT_FAMILY),
-                      textAlign: "center",
+                      textAlign: typing.tip?.textAlign ?? "center",
                       width: typing.width,
                     }
               }
