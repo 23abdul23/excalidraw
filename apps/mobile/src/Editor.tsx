@@ -2992,24 +2992,10 @@ export const Editor = ({
 
   return (
     <ThemeContext.Provider value={theme}>
-      <View style={styles.fill}>
+      <View style={[styles.fill, { backgroundColor: ui.bar }]}>
         <StatusBar
           barStyle={theme === THEME.DARK ? "light-content" : "dark-content"}
         />
-        {!isZen && !isViewMode && (
-          <Toolbar
-            tool={tool}
-            onToolChange={changeTool}
-            status={editor.status}
-            onUndo={editor.canUndo ? () => editor.undo() : null}
-            onRedo={editor.canRedo ? () => editor.redo() : null}
-            onToggleTests={() => setIsTesting(!isTesting)}
-            onOpenMenu={() => setIsMenuOpen(true)}
-            onDragShape={dragShape}
-            onAddPicture={addPicture}
-            onAddEmbed={askForLink}
-          />
-        )}
         <View
           ref={pageRef}
           style={styles.page}
@@ -3496,14 +3482,29 @@ export const Editor = ({
             </Text>
           )}
         </View>
+        {!isZen && !isViewMode && (
+          <Toolbar
+            tool={tool}
+            onToolChange={changeTool}
+            status={editor.status}
+            onUndo={editor.canUndo ? () => editor.undo() : null}
+            onRedo={editor.canRedo ? () => editor.redo() : null}
+            onToggleTests={() => setIsTesting(!isTesting)}
+            onOpenMenu={() => setIsMenuOpen(true)}
+            onDragShape={dragShape}
+            onAddPicture={addPicture}
+            onAddEmbed={askForLink}
+          />
+        )}
       </View>
     </ThemeContext.Provider>
   );
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  // (the ink of the pen must not go over the bar)
+  // the page starts under the status bar; the bars float over it
+  fill: { flex: 1, paddingTop: StatusBar.currentHeight ?? 0 },
+  // (the ink of the pen must not go over the status bar)
   page: { flex: 1, overflow: "hidden" },
   backToContent: { position: "absolute", bottom: 16, alignSelf: "center" },
   done: { position: "absolute", bottom: 16, right: 16 },
@@ -3525,7 +3526,8 @@ const styles = StyleSheet.create({
   },
   notice: {
     position: "absolute",
-    top: 8,
+    // under the bars that float over the page
+    top: 72,
     alignSelf: "center",
     pointerEvents: "none",
     padding: 8,

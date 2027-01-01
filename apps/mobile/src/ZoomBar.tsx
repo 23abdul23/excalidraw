@@ -4,6 +4,8 @@ import { useAnimatedReaction } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "./Button";
+import { FLOATING } from "./floating";
+import { Icon } from "./icons";
 import { useUI } from "./theme";
 
 import type { SharedValue } from "react-native-reanimated";
@@ -36,23 +38,30 @@ export const ZoomBar = ({
   );
   return (
     <View
-      style={[styles.bar, { backgroundColor: ui.bar }]}
+      style={[styles.bar, { backgroundColor: ui.bar, borderColor: ui.border }]}
       accessibilityRole="toolbar"
       accessibilityLabel="Zoom"
     >
-      <Button label="Zoom out" onPress={() => onZoom(-1)}>
+      <Button label="Zoom out" isFlat onPress={() => onZoom(-1)}>
         <Glyph text="−" />
       </Button>
-      <Button label={`Zoom ${percent}%, reset to 100%`} onPress={onReset}>
+      <Button
+        label={`Zoom ${percent}%, reset to 100%`}
+        isFlat
+        onPress={onReset}
+      >
         <Glyph text={`${percent}%`} />
       </Button>
-      <Button label="Zoom in" onPress={() => onZoom(1)}>
+      <Button label="Zoom in" isFlat onPress={() => onZoom(1)}>
         <Glyph text="+" />
       </Button>
       <Button
         label={hasSelection ? "Fit selection" : "Fit all"}
+        isFlat
         onPress={onFit}
-      />
+      >
+        <Icon name="fit" />
+      </Button>
     </View>
   );
 };
@@ -70,8 +79,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
     padding: 4,
-    borderRadius: 12,
-    elevation: 4,
+    ...FLOATING,
   },
   // (the width of "1000%", so that the bar keeps its size)
   text: { fontSize: 16, minWidth: 52, textAlign: "center" },

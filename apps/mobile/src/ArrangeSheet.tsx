@@ -201,6 +201,9 @@ export const ArrangeSheet = ({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "#00000040" },
   scroll: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     flexGrow: 0,
     maxHeight: "70%",
     borderTopLeftRadius: 16,

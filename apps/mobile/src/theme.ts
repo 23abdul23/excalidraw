@@ -16,6 +16,8 @@ const UI = {
     selectedBorder: "#6965db",
     pressed: "#c4c2ff",
     notice: "#fff3bf",
+    border: "#e9ecef",
+    accent: "#6965db",
   },
   [THEME.DARK]: {
     bar: "#232329",
@@ -26,6 +28,8 @@ const UI = {
     selectedBorder: "#a8a5ff",
     pressed: "#5650a8",
     notice: "#5c4813",
+    border: "#3a3a44",
+    accent: "#a8a5ff",
   },
 };
 
@@ -39,3 +43,5 @@ export const useUI = () => getUI(useContext(ThemeContext));
  * in the dark theme, keeping the hues. */
 export const toShown = (color: string, theme: Theme) =>
   applyDarkModeFilter(color, theme === THEME.DARK);
+
+export const RADIUS = { control: 12, panel: 16 };

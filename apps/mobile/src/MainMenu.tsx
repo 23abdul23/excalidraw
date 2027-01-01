@@ -9,6 +9,7 @@ import {
 
 import { Button } from "./Button";
 import { t } from "./i18n";
+import { Icon } from "./icons";
 import { useUI } from "./theme";
 
 import type { ReactNode } from "react";
@@ -46,12 +47,18 @@ export const MainMenu = ({
           style={[styles.sheet, { backgroundColor: ui.bar }]}
           contentContainerStyle={styles.content}
         >
-          <Text style={[styles.title, { color: ui.text }]}>{t("Menu")}</Text>
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: ui.text }]}>{t("Menu")}</Text>
+            <Button label="Close the menu" isFlat onPress={onClose}>
+              <Icon name="close" />
+            </Button>
+          </View>
           {items.map(({ label, onPress, isOn, keepsOpen }) => (
             <Button
               key={label}
               label={label}
               isSelected={isOn}
+              isFlat
               onPress={() => {
                 if (!keepsOpen && isOn === undefined) {
                   onClose();
@@ -64,9 +71,23 @@ export const MainMenu = ({
                   {t(label)}
                 </Text>
                 {isOn !== undefined && (
-                  <Text style={[styles.text, { color: ui.muted }]}>
-                    {isOn ? "On" : "Off"}
-                  </Text>
+                  // (a switch, as on the website; the words are for the eye
+                  // that can't tell the colours apart)
+                  <View style={styles.state}>
+                    <Text style={[styles.text, { color: ui.muted }]}>
+                      {isOn ? "On" : "Off"}
+                    </Text>
+                    <View
+                      style={[
+                        styles.track,
+                        { backgroundColor: isOn ? ui.accent : ui.border },
+                      ]}
+                    >
+                      <View
+                        style={[styles.knob, isOn ? styles.knobOn : null]}
+                      />
+                    </View>
+                  </View>
                 )}
               </View>
             </Button>
@@ -83,10 +104,26 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "#00000040" },
   sheet: { width: 360, flexGrow: 0 },
   content: { padding: 16, gap: 8 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   title: { fontSize: 18, fontWeight: "600" },
+  state: { flexDirection: "row", alignItems: "center", gap: 8 },
+  track: { width: 40, height: 22, borderRadius: 11, justifyContent: "center" },
+  knob: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginLeft: 3,
+    backgroundColor: "#ffffff",
+  },
+  knobOn: { marginLeft: 21 },
   item: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     alignSelf: "stretch",
   },
   text: { fontSize: 16 },

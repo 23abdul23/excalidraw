@@ -92,6 +92,9 @@ export const HelpSheet = ({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "#00000040" },
   sheet: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     maxHeight: "80%",
     padding: 16,
     gap: 8,

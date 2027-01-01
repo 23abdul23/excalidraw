@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from "react-native";
 
 import { THEME } from "@excalidraw/common";
 
@@ -186,9 +193,12 @@ export const App = () => {
   return (
     <View style={[styles.message, { backgroundColor: ui.bar }]}>
       {error === null ? (
-        <Text style={[styles.text, { color: ui.text }]}>
-          Opening your notes…
-        </Text>
+        <>
+          <ActivityIndicator size="large" color={ui.accent} />
+          <Text style={[styles.text, { color: ui.text }]}>
+            Opening your notes…
+          </Text>
+        </>
       ) : (
         <>
           <Text style={styles.title} accessibilityRole="alert">

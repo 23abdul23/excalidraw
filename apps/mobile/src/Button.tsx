@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text } from "react-native";
 
 import { t } from "./i18n";
 import { watchForPen } from "./penActivity";
-import { useUI } from "./theme";
+import { RADIUS, useUI } from "./theme";
 
 import type { ReactNode } from "react";
 
@@ -14,6 +14,7 @@ export const Button = ({
   onLongPress,
   isSelected,
   isDisabled = false,
+  isFlat = false,
   children,
 }: {
   /** shown if there are no children, and read by screen readers */
@@ -24,6 +25,8 @@ export const Button = ({
   /** for one of several choices */
   isSelected?: boolean;
   isDisabled?: boolean;
+  /** in a bar over the page: no box until it is chosen or pressed */
+  isFlat?: boolean;
   children?: ReactNode;
 }) => {
   const isPalm = useRef<(() => boolean) | null>(null);
@@ -57,11 +60,14 @@ export const Button = ({
       }
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: ui.button },
-        isSelected && {
-          borderColor: ui.selectedBorder,
-          backgroundColor: ui.selected,
-        },
+        { backgroundColor: isFlat ? "transparent" : ui.button },
+        isSelected &&
+          (isFlat
+            ? { backgroundColor: ui.selected }
+            : {
+                borderColor: ui.selectedBorder,
+                backgroundColor: ui.selected,
+              }),
         pressed && { backgroundColor: ui.pressed },
         isDisabled && styles.disabled,
       ]}
@@ -80,7 +86,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: "center",
     alignItems: "center",
-    borderRadius: 8,
+    borderRadius: RADIUS.control,
     borderWidth: 2,
     borderColor: "transparent",
   },

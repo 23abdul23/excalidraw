@@ -145,3 +145,10 @@ Only the entries for the native app. The full file, with the website's decisions
 - Team: added `android-tablet-ui-ux` (user's definition, .claude/agents/android-tablet-ui-ux.md). It edits presentation only in apps/mobile/src (styles, layout, theme tokens, labels, a11y props), after the user approves its audit plan and after telling `mobile`; never Kotlin, storage or the pen path. It does not commit.
 - Usage: auto-compaction lowered to a 100k window (autoCompactWindow) in the project's local settings, at the user's request, because agent usage ran out twice.
 - Phase 1 parallel split, final: mobile-b built all arrows (R01-R07) before the split reached it, so the mobile-c/mobile-e duplicates were stopped with nothing built.
+
+## 2027-01-01: UI pass v2 on the current app (branch mobile-ui-v2, from origin/mobile-trial 6c3b87d0)
+- A first pass (branch mobile-ui-mvp, 18c8987f) was written on a stale snapshot and could not be pushed to mobile-trial (about 100 commits behind). It was redone on the current app after a new audit (`apps/mobile/.claude/ui-audit-v2.md`). mobile-ui-mvp is kept unmerged.
+- The wrapping top bar of about 31 text buttons became floating cards: menu + properties + save status, a centred icon tool island in the web's order (rare tools under "More"), and undo/redo. Colour, width, style and toggles moved into a left-edge properties panel. "Test" sits in that panel's options.
+- Icons: `react-native-svg` 15.16.0 (Expo 58.1.4's version), exact pin, lockfile-only, no install. `Button` got an `isFlat` prop; sheets keep their box.
+- Unverified: typecheck, tests and rendering (no install, no device). The panel opens by default and covers 288dp of the page's left edge; the tool island (about 620dp) may overlap the side cards in split screen.
+- Handed to `mobile`: the Pen button keeps a shape tool (`choose({})` should be `choose({ kind: "pen" })`), the pageAt / DragOut coordinates, the saved component-bar edge, the selection flow.

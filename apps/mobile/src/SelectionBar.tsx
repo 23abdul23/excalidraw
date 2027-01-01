@@ -8,6 +8,8 @@ import { Button } from "./Button";
 import { ColorButton } from "./ColorSheet";
 import { StyleButton } from "./StylePanel";
 import { ShapeSwitch } from "./ShapeSwitch";
+import { FLOATING } from "./floating";
+import { Icon } from "./icons";
 import { placeBar } from "./selection";
 import { useUI } from "./theme";
 
@@ -73,7 +75,11 @@ export const SelectionBar = ({
   });
   return (
     <Animated.View
-      style={[styles.bar, { backgroundColor: ui.bar }, style]}
+      style={[
+        styles.bar,
+        { backgroundColor: ui.bar, borderColor: ui.border },
+        style,
+      ]}
       onLayout={({ nativeEvent: { layout } }) =>
         (size.value = { width: layout.width, height: layout.height })
       }
@@ -102,8 +108,12 @@ export const SelectionBar = ({
       <StyleButton getValue={getStyle} onChange={onStyle} />
       {children}
       {shapeSwitch && <ShapeSwitch {...shapeSwitch} />}
-      <Button label="Arrange" onPress={onArrange} />
-      <Button label="Delete" onPress={onDelete} />
+      <Button label="Arrange" isFlat onPress={onArrange}>
+        <Icon name="arrange" />
+      </Button>
+      <Button label="Delete" isFlat onPress={onDelete}>
+        <Icon name="trash" />
+      </Button>
     </Animated.View>
   );
 };
@@ -116,7 +126,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     padding: 8,
-    borderRadius: 12,
-    elevation: 4,
+    ...FLOATING,
   },
 });

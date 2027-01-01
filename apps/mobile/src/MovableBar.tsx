@@ -107,8 +107,9 @@ const EDGE_ACTIONS = (["top", "bottom", "left", "right"] as const).map(
 const styles = StyleSheet.create({
   bar: { position: "absolute" },
   horizontal: { left: 0, right: 0, flexDirection: "row" },
-  vertical: { top: 0, bottom: 0, flexDirection: "column", maxWidth: 120 },
-  top: { top: 0 },
+  // (below the bars that float over the top of the page)
+  vertical: { top: 72, bottom: 0, flexDirection: "column", maxWidth: 120 },
+  top: { top: 72 },
   bottom: { bottom: 0 },
   left: { left: 0 },
   right: { right: 0 },
