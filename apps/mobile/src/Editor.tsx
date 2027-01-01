@@ -41,6 +41,7 @@ import {
 } from "@excalidraw/element";
 
 import type {
+  ExcalidrawElement,
   NonDeletedExcalidrawElement,
   OrderedExcalidrawElement,
 } from "@excalidraw/element/types";
@@ -216,6 +217,8 @@ import { getToolHint, TOOL_NAMES } from "./toolHints";
 import { CommandPalette } from "./CommandPalette";
 import { HelpSheet } from "./HelpSheet";
 import { AboutSheet } from "./AboutSheet";
+import { MermaidSheet } from "./MermaidSheet";
+import { placeOnTop } from "./place";
 import { TextButton } from "./TextSheet";
 import { getCopiedText, getTextStyle, setTextStyle } from "./textStyle";
 import {
@@ -382,6 +385,7 @@ export const Editor = ({
   /** V11: the gestures and keys */
   const [isHelp, setIsHelp] = useState(false);
   const [isAbout, setIsAbout] = useState(false);
+  const [isMermaid, setIsMermaid] = useState(false);
   /** L03: the search field is open */
   const [isSearching, setIsSearching] = useState(false);
   /** L05: the command palette is open */
@@ -1488,17 +1492,48 @@ export const Editor = ({
   );
   /** SD06: places a component centred there, in one undo step; it stays
    * selected, unless the pen was writing (as on the website) */
-  const addComponent = async (
+  const addComponent = (
     component: SystemDesignComponent,
     at: { x: number; y: number },
   ) => {
-    try {
-      const ids = editor.getIds();
-      const { elements, files } = placeComponent(
+    const ids = editor.getIds();
+    addPlaced(
+      placeComponent(
         component,
         at,
         editor.getElementsMap().get(ids[ids.length - 1]),
-      );
+      ),
+    );
+  };
+
+  /** M01: a Mermaid diagram, in the middle of the view */
+  const addDiagram = ({
+    elements,
+    files,
+  }: {
+    elements: readonly ExcalidrawElement[];
+    files: { id: string; file: StoredFile }[];
+  }) => {
+    const ids = editor.getIds();
+    addPlaced({
+      elements: placeOnTop(
+        elements,
+        getViewCenter(),
+        editor.getElementsMap().get(ids[ids.length - 1]),
+      ),
+      files,
+    });
+  };
+
+  /** New elements on top in one undo step, with the files they show */
+  const addPlaced = async ({
+    elements,
+    files,
+  }: {
+    elements: readonly ExcalidrawElement[];
+    files: { id: string; file: StoredFile }[];
+  }) => {
+    try {
       // (stored before anything shows them)
       for (const { id, file } of files) {
         await note.saveFile(id, file);
@@ -2200,6 +2235,7 @@ export const Editor = ({
     { label: "Search", onPress: () => setIsSearching(true) },
     { label: "Command palette", onPress: () => setIsPalette(true) },
     { label: "Gestures and keys", onPress: () => setIsHelp(true) },
+    { label: "Mermaid to diagram", onPress: () => setIsMermaid(true) },
     { label: "About", onPress: () => setIsAbout(true) },
     { label: "Zen mode", onPress: () => setIsZen(true) },
     ...(settings.isSystemDesign
@@ -3239,6 +3275,12 @@ export const Editor = ({
             />
           )}
           {isAbout && <AboutSheet onClose={() => setIsAbout(false)} />}
+          {isMermaid && (
+            <MermaidSheet
+              onInsert={addDiagram}
+              onClose={() => setIsMermaid(false)}
+            />
+          )}
           {isHelp && (
             <HelpSheet keys={KEYS_HELP} onClose={() => setIsHelp(false)} />
           )}

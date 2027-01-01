@@ -3,8 +3,10 @@ import { Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { THEME } from "@excalidraw/common";
 
+import { Files } from "../modules/files";
+
 import { Button } from "./Button";
-import { getDemo, openDemo } from "./demo";
+import { getDemo, makeMermaidDemo, openDemo } from "./demo";
 import { Editor } from "./Editor";
 import { logError } from "./errors";
 import { PAGE_WIDTH } from "./pageCache";
@@ -15,7 +17,6 @@ import { openLastNote } from "./storage/lastNote";
 import { loadSettings } from "./settings";
 import { openScene, readDocument } from "./fileActions";
 import { importLibrary, toAddedMessage } from "./library";
-import { Files } from "../modules/files";
 
 import type { Document } from "../modules/files";
 
@@ -107,16 +108,18 @@ export const App = () => {
     const showDemo = (url?: string | null) => {
       const link = getDemo(url);
       if (link) {
-        getFonts().then(
-          () =>
-            setDemo({
-              scene: openDemo(link),
-              theme: link.theme,
-              tool: link.tool,
-              key: Date.now(),
-            }),
-          (reason) => setError(logError(reason)),
-        );
+        getFonts()
+          .then(() => (link.name === "mermaid" ? makeMermaidDemo() : []))
+          .then(
+            (made) =>
+              setDemo({
+                scene: openDemo(link, made),
+                theme: link.theme,
+                tool: link.tool,
+                key: Date.now(),
+              }),
+            (reason) => setError(logError(reason)),
+          );
       }
       return link;
     };

@@ -31,6 +31,7 @@ import type { LocalPoint } from "@excalidraw/math";
 import { strokeToElement } from "./strokes";
 
 import { frameToElement } from "./frames";
+import { mermaidToElements } from "./mermaid";
 
 import type { NoteSession, StoredFile } from "./storage/notes";
 
@@ -39,7 +40,7 @@ import type { NoteSession, StoredFile } from "./storage/notes";
  * emulator. They are never saved.
  */
 export type Demo = {
-  name: "gallery" | "blank";
+  name: "gallery" | "blank" | "mermaid";
   /** only this part of the gallery, moved to the top */
   part: number | null;
   /** instead of the system's */
@@ -55,7 +56,8 @@ export type Demo = {
  */
 export const getDemo = (url?: string | null): Demo | null => {
   const match =
-    url && /^excalli:\/\/demo\/(gallery|blank)\/?(?:\?(.*))?$/.exec(url);
+    url &&
+    /^excalli:\/\/demo\/(gallery|blank|mermaid)\/?(?:\?(.*))?$/.exec(url);
   if (!match) {
     return null;
   }
@@ -388,14 +390,12 @@ export const makeGallery = (): ExcalidrawElement[] => {
 };
 
 /** A note that is never saved. A part of the gallery is moved to the top. */
-export const openDemo = ({
-  name,
-  part,
-}: Pick<Demo, "name" | "part">): Pick<
-  NoteSession,
-  "elements" | "save" | "getFile" | "saveFile"
-> => {
-  let elements = name === "gallery" ? makeGallery() : [];
+export const openDemo = (
+  { name, part }: Pick<Demo, "name" | "part">,
+  /** (the Mermaid demo's, made first) */
+  made: ExcalidrawElement[] = [],
+): Pick<NoteSession, "elements" | "save" | "getFile" | "saveFile"> => {
+  let elements = name === "gallery" ? makeGallery() : made;
   const files = new Map<string, StoredFile>();
   if (part !== null) {
     const top = PARTS[part - 1] ?? Infinity;
@@ -416,4 +416,29 @@ export const openDemo = ({
       files.set(fileId, file);
     },
   };
+};
+
+/**
+ * M01: `excalli://demo/mermaid` converts a flowchart as the app starts and
+ * shows it; the result goes to the log ("M01 Hermes"), as the emulator on
+ * CI is the only place the converter runs on Hermes.
+ */
+export const makeMermaidDemo = async (): Promise<ExcalidrawElement[]> => {
+  try {
+    const { elements } = await mermaidToElements(
+      "flowchart TD\n A[Start] --> B{Is it?}\n B -->|Yes| C[OK #9829;]\n B -->|No| D[End]",
+    );
+    // (for the emulator's log)
+    // eslint-disable-next-line no-console
+    console.log(
+      `M01 Hermes: ok, ${elements.length} elements: ${[
+        ...new Set(elements.map(({ type }) => type)),
+      ].join(", ")}`,
+    );
+    return elements;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error("M01 Hermes: failed", error);
+    return [];
+  }
 };

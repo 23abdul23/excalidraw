@@ -8,13 +8,17 @@ import type {
   NonDeletedExcalidrawElement,
   Theme,
 } from "@excalidraw/element/types";
-import type { SkPicture } from "react-native-skia";
+
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { placeComponent } from "../systemDesign";
 
 import { canDraw, toPageItem } from "./drawElement";
 import { decodeImage } from "./images";
 
+import type { SkPicture } from "react-native-skia";
+
+import type { StoredFile } from "../storage/notes";
 import type { SystemDesignComponent } from "../systemDesign";
 
 export type ComponentPicture = {
@@ -22,6 +26,33 @@ export type ComponentPicture = {
   picture: SkPicture;
   width: number;
   height: number;
+};
+
+/** New elements drawn as on the page, where they are (M01 too). */
+export const drawElements = (
+  elements: readonly ExcalidrawElement[],
+  files: readonly { id: string; file: StoredFile }[],
+  theme: Theme,
+) => {
+  const images = new Map(
+    files.map(({ id, file }) => [id, decodeImage(file)] as const),
+  );
+  const map = arrayToMap(elements);
+  const shown = elements.flatMap((element) => {
+    const restored = restoreElement(element, map, null);
+    return restored && canDraw(restored as NonDeletedExcalidrawElement)
+      ? [restored as NonDeletedExcalidrawElement]
+      : [];
+  });
+  const items = shown.map((element) =>
+    toPageItem(element, arrayToMap(shown), images, theme),
+  );
+  const recorder = Skia.PictureRecorder();
+  const canvas = recorder.beginRecording(Skia.XYWHRect(-1e5, -1e5, 2e5, 2e5));
+  for (const { picture } of items) {
+    canvas.drawPicture(picture);
+  }
+  return recorder.finishRecordingAsPicture();
 };
 
 const cache = new Map<string, ComponentPicture>();
@@ -37,28 +68,9 @@ export const getComponentPicture = (
     return cached;
   }
   const { elements, files } = placeComponent(component, { x: 0, y: 0 });
-  const images = new Map(
-    files.map(({ id, file }) => [id, decodeImage(file)] as const),
-  );
-  const map = arrayToMap(elements);
-  const shown = elements.flatMap((element) => {
-    const restored = restoreElement(element, map, null);
-    return restored && canDraw(restored as NonDeletedExcalidrawElement)
-      ? [restored as NonDeletedExcalidrawElement]
-      : [];
-  });
-  const items = shown.map((element) =>
-    toPageItem(element, arrayToMap(shown), images, theme),
-  );
-  const recorder = Skia.PictureRecorder();
-  const canvas = recorder.beginRecording(
-    Skia.XYWHRect(-1000, -1000, 2000, 2000),
-  );
-  for (const { picture } of items) {
-    canvas.drawPicture(picture);
-  }
+  const picture = drawElements(elements, files, theme);
   const result = {
-    picture: recorder.finishRecordingAsPicture(),
+    picture,
     // (the website's size of it, with its decoration)
     width: component.width,
     height: component.height,

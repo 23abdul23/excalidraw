@@ -5,16 +5,12 @@ import {
   SYSTEM_DESIGN_COMPONENTS,
 } from "excalidraw-system-design";
 
-import { arrayToMap } from "@excalidraw/common";
-import { syncMovedIndices } from "@excalidraw/element";
-
-import type {
-  ExcalidrawElement,
-  OrderedExcalidrawElement,
-} from "@excalidraw/element/types";
-import type { SystemDesignComponent } from "excalidraw-system-design";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { tKey } from "./i18n";
+import { placeOnTop } from "./place";
+
+import type { SystemDesignComponent } from "excalidraw-system-design";
 
 import type { StoredFile } from "./storage/notes";
 
@@ -78,21 +74,7 @@ export const placeComponent = (
     component.id,
     getComponentName(component),
   );
-  const left = Math.min(...made.map(({ x }) => x));
-  const top = Math.min(...made.map(({ y }) => y));
-  const right = Math.max(...made.map(({ x, width }) => x + width));
-  const bottom = Math.max(...made.map(({ y, height }) => y + height));
-  const dx = center.x - (left + right) / 2;
-  const dy = center.y - (top + bottom) / 2;
-  const elements = made.map((element) => ({
-    ...element,
-    x: element.x + dx,
-    y: element.y + dy,
-  })) as OrderedExcalidrawElement[];
-  syncMovedIndices(
-    above ? [above as OrderedExcalidrawElement, ...elements] : elements,
-    arrayToMap(elements),
-  );
+  const elements = placeOnTop(made, center, above);
   return {
     elements,
     files: Object.values(getComponentFiles(component.id) ?? {}).map(
