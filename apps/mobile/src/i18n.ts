@@ -71,6 +71,7 @@ const KEYS: Record<string, string> = {
   Pen: "toolBar.freedraw",
   "Bind text to the container": "labels.bindText",
   "Unbind text": "labels.unbindText",
+  "Enable text auto-resizing": "labels.autoResize",
   "Wrap text in a container": "labels.createContainerFromText",
   Eraser: "toolBar.eraser",
   Select: "toolBar.selection",

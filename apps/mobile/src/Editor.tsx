@@ -178,6 +178,7 @@ import { drawSnapLines, getSnapTargets, snapMove } from "./snapping";
 import { useSettings } from "./settings";
 import { colorPins, toPins } from "./pins";
 import { editText, getEditBox, getTextToEdit } from "./editText";
+import { getFixedWidthTexts, resetTextWidth } from "./textWidth";
 import {
   addLabel,
   bindText,
@@ -1622,6 +1623,20 @@ export const Editor = ({
               label: "Unbind text",
               onPress: () =>
                 save(unbindText(getShownElements(), selectedIds.current)),
+            },
+          ]
+        : []),
+      // X07: a text given a width grows with what is typed again
+      ...(getFixedWidthTexts(selected).length
+        ? [
+            {
+              label: "Enable text auto-resizing",
+              onPress: () =>
+                editor
+                  .transform(
+                    resetTextWidth(getShownElements(), selectedIds.current),
+                  )
+                  ?.catch(reportError),
             },
           ]
         : []),
