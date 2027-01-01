@@ -30,6 +30,17 @@ export const getBindDistance = (zoom: number) =>
  * `maxBindingDistance_simple` is 15 / (zoom * 1.5) below 100%) */
 const toBindingZoom = (zoom: number) => 10 / getBindDistance(zoom);
 
+/** what the engine's binding reads of the editor's state */
+export const getBindingState = (zoom: number) => ({
+  bindMode: "orbit" as const,
+  gridModeEnabled: false,
+  gridSize: 20,
+  isBindingEnabled: true,
+  isMidpointSnappingEnabled: true,
+  selectedLinearElement: null,
+  zoom: { value: toBindingZoom(zoom) } as Zoom,
+});
+
 /** R01: the shapes arrows can bind to, for the highlight while drawing */
 export const getBindTargets = (
   elements: readonly NonDeletedExcalidrawElement[],
@@ -89,15 +100,7 @@ export const arrowToElement = (
   // (the shown elements are kept for what they show)
   const copies = elements.map((element) => ({ ...element }));
   const scene = new Scene([...copies, arrow], { skipValidation: true });
-  const appState = {
-    bindMode: "orbit" as const,
-    gridModeEnabled: false,
-    gridSize: 20,
-    isBindingEnabled: true,
-    isMidpointSnappingEnabled: true,
-    selectedLinearElement: null,
-    zoom: { value: toBindingZoom(zoom) } as Zoom,
-  };
+  const appState = getBindingState(zoom);
   // as the website does: the start when the pen comes down, the end at the lift
   for (const [i, isFirst] of isBinding
     ? ([

@@ -135,6 +135,16 @@ import {
 import { drawArcHandles, getArcHandleAt } from "./render/drawArcHandles";
 import { addFlowNode, getFlowNode, toFlowBox } from "./flowchart";
 import { drawFlowKnobs, getFlowKnobAt } from "./render/drawFlowKnobs";
+import {
+  addPoint,
+  deletePoint,
+  getEditableLine,
+  getLineKnobs,
+  moveSegment,
+  movePoint,
+} from "./pointEdit";
+import { drawLineKnobs, getLineKnobAt } from "./render/drawLineKnobs";
+import type { LineDrag, LineKnobs } from "./render/drawLineKnobs";
 import type { FlowBox, FlowDirection, FlowDrag } from "./render/drawFlowKnobs";
 import {
   canWrapInFrame,
@@ -444,6 +454,10 @@ export const Editor = ({
    * being dragged */
   const flowBox = useSharedValue<FlowBox | null>(null);
   const flowDrag = useSharedValue<FlowDrag | null>(null);
+  /** R05, R06: the knobs of the line or arrow whose points are edited, and
+   * the one being dragged */
+  const lineKnobs = useSharedValue<LineKnobs | null>(null);
+  const lineDrag = useSharedValue<LineDrag | null>(null);
   const selectedIds = useRef<ReadonlySet<string>>(new Set());
   /** O04: the group whose elements are selected one by one */
   const editingGroupId = useRef<string | null>(null);
@@ -466,6 +480,9 @@ export const Editor = ({
   /** O10: the image being cropped: its handles crop it */
   const croppingId = useRef<string | null>(null);
   const [isCropping, setIsCropping] = useState(false);
+  /** R05: the line or arrow whose points are edited */
+  const lineEditId = useRef<string | null>(null);
+  const [isEditingLine, setIsEditingLine] = useState(false);
   const layers = useSharedValue<Layer[]>([]);
   // S04: picking a colour from the page, and where the pen is meanwhile
   const eyedropper = useEyedropper();
@@ -712,6 +729,15 @@ export const Editor = ({
     refresh();
     const ellipse = getSelectedEllipse(elements);
     arcHandles.value = ellipse && getArcHandles(ellipse);
+    const editLine = lineEditId.current ? getEditableLine(elements) : null;
+    if (lineEditId.current && editLine?.id !== lineEditId.current) {
+      lineEditId.current = null;
+      setIsEditingLine(false);
+    }
+    lineKnobs.value =
+      editLine && editLine.id === lineEditId.current
+        ? getLineKnobs(editLine, elementsMap)
+        : null;
     const flowNode = getFlowNode(elements);
     flowBox.value = flowNode && toFlowBox(flowNode);
     selectionBoxes.value = elements.map((element) =>
@@ -1273,6 +1299,11 @@ export const Editor = ({
           // O10: a double tap on an image crops it
           startCrop(id);
           return;
+        } else if (isOnLinePoint(element, start)) {
+          // R05: on a point of a line or arrow, edits its points (on the
+          // line itself it opens a label, X06)
+          startLineEdit(id);
+          return;
         } else if (text) {
           // X01: a double tap on a text or a labelled shape edits the text
           startEditText(text);
@@ -1763,6 +1794,80 @@ export const Editor = ({
   };
 
   /** O11: a wedge's side dragged to a point */
+  /** R05: whether a page point is on one of the line's points (or an
+   * elbow arrow's ends), within their knobs' reach */
+  const isOnLinePoint = (
+    element: NonDeletedExcalidrawElement,
+    at: { x: number; y: number },
+  ) => {
+    const line = getEditableLine([element]);
+    return (
+      !!line &&
+      getLineKnobAt(
+        getLineKnobs(line, editor.getElementsMap()),
+        at.x,
+        at.y,
+        position.value.scale,
+      )?.kind === "point"
+    );
+  };
+
+  /** R05: starts editing the points of a line or arrow */
+  const startLineEdit = (id: string) => {
+    lineEditId.current = id;
+    setIsEditingLine(true);
+    setSelection([id]);
+  };
+
+  /** R05, R06: a point moved, a point added at a segment's middle (or where
+   * it was dragged), or an elbow arrow's segment moved */
+  const finishLineDrag = useStable(
+    (
+      kind: LineDrag["kind"],
+      index: number,
+      isMoved: boolean,
+      x: number,
+      y: number,
+    ) => {
+      const id = lineEditId.current;
+      const knobs = lineKnobs.value;
+      if (!id || !knobs || (!isMoved && (kind === "point" || knobs.isElbow))) {
+        return;
+      }
+      const elements = getShownElements();
+      const at = isMoved
+        ? { x, y }
+        : { x: knobs.mids[2 * index - 2], y: knobs.mids[2 * index - 1] };
+      editor
+        .transform(
+          kind === "point"
+            ? movePoint(elements, id, index, at, position.value.scale)
+            : knobs.isElbow
+            ? moveSegment(elements, id, index, at)
+            : addPoint(elements, id, index, at),
+        )
+        ?.catch(reportError);
+    },
+  );
+
+  /** R05: a held point deleted */
+  const deleteLinePoint = useStable((index: number) => {
+    const id = lineEditId.current;
+    if (id) {
+      editor
+        .transform(deletePoint(getShownElements(), id, index))
+        ?.catch(reportError);
+    }
+  });
+
+  /** R05: the point editing command of a selected line or arrow */
+  const getLineItems = (): MenuItem[] => {
+    const line = getEditableLine(getSelected());
+    return line && !isEditingLine
+      ? [{ label: "Edit points", onPress: () => startLineEdit(line.id) }]
+      : [];
+  };
+
   /** R07: a linked shape added in that direction, or where it was dragged */
   const finishFlow = useStable(
     (direction: FlowDirection, isMoved: boolean, x: number, y: number) => {
@@ -1822,7 +1927,7 @@ export const Editor = ({
 
   const menuItems: MenuItem[] = hasSelection
     ? [
-        ...(menuAt ? getSliceItems() : []),
+        ...(menuAt ? [...getSliceItems(), ...getLineItems()] : []),
         ...(menuAt ? getCropItems() : []),
         ...(menuAt ? getFrameItems() : []),
         ...(menuAt ? getLabelItems() : []),
@@ -2353,6 +2458,49 @@ export const Editor = ({
           }
           return;
         }
+        // R05, R06: a line's point dragged or held (deleted), a segment's
+        // middle tapped (a point added) or dragged
+        const lineAt =
+          phase === "down" || phase === "longpress"
+            ? getLineKnobAt(lineKnobs.value, x, y, position.value.scale)
+            : null;
+        const held = lineDrag.value;
+        if (phase === "longpress" && held && lineAt?.kind === "point") {
+          // (the lift that follows does nothing)
+          lineDrag.value = { ...held, index: -1 };
+          scheduleOnRN(deleteLinePoint, lineAt.index);
+          return;
+        }
+        if (lineAt && phase === "down" && !isFinger) {
+          lineDrag.value = { ...lineAt, x, y, isMoved: false };
+          return;
+        }
+        if (held && phase !== "tap" && phase !== "longpress") {
+          if (phase === "move") {
+            lineDrag.value = {
+              ...held,
+              x,
+              y,
+              isMoved:
+                held.isMoved ||
+                Math.hypot(x - held.x, y - held.y) >
+                  TAP_SLOP / position.value.scale,
+            };
+          } else {
+            lineDrag.value = null;
+            if (phase === "up" && held.index >= 0) {
+              scheduleOnRN(
+                finishLineDrag,
+                held.kind,
+                held.index,
+                held.isMoved,
+                x,
+                y,
+              );
+            }
+          }
+          return;
+        }
         // R07: a "+" knob tapped, or dragged to where the new shape goes
         const flow = flowDrag.value;
         const direction =
@@ -2524,6 +2672,12 @@ export const Editor = ({
           selectionMove.value,
         );
         drawSnapLines(canvas, snapLines.value, position.value.scale);
+        drawLineKnobs(
+          canvas,
+          selectionMove.value ? null : lineKnobs.value,
+          lineDrag.value,
+          position.value.scale,
+        );
         drawFlowKnobs(
           canvas,
           selectionMove.value ? null : flowBox.value,
@@ -2711,6 +2865,18 @@ export const Editor = ({
                 onPress={() => {
                   croppingId.current = null;
                   setIsCropping(false);
+                  setSelection(selectedIds.current);
+                }}
+              />
+            </View>
+          )}
+          {isEditingLine && (
+            <View style={styles.done}>
+              <Button
+                label="Done editing points"
+                onPress={() => {
+                  lineEditId.current = null;
+                  setIsEditingLine(false);
                   setSelection(selectedIds.current);
                 }}
               />
